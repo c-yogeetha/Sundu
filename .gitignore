@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+.vite/
+coverage/
+playwright-report/
+test-results/
+
+*.tsbuildinfo
+# Backend / local runtime
+backend/api/.gradle/
+backend/api/build/
+backend/worker/.venv/
+backend/worker/__pycache__/
+backend/worker/.pytest_cache/
+backend/storage/
