@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Activity, ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronDown, CircleHelp, FileVideo, Fish, HardDrive, LayoutDashboard, LogOut, Menu, Plus, ShieldCheck, UploadCloud, Waves, X } from 'lucide-react';
 import Brand from '../components/Brand';
+import GlassSurface from '../components/reactbits/GlassSurface';
 import { mockApi, type Tank, type UploadDraft } from '../lib/mockApi';
 
 const nav = [
@@ -33,7 +34,24 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
     try { await mockApi.previewSignIn(name.trim() || email.split('@')[0], email); navigate('/app/overview'); }
     finally { setBusy(false); }
   }
-  return <main className="auth-page"><div className="auth-top"><Brand/><Link to="/" className="back-home"><ArrowLeft size={15}/> Back to Sundu</Link></div><div className="auth-layout"><div className="auth-story"><span className="eyebrow">A calmer way to keep watch</span><h1>Care starts<br/>with <em>noticing.</em></h1><p>Bring your fish videos, observations and care history together in one place.</p><div className="auth-fish"><Fish size={110} strokeWidth={.8}/><span className="auth-bubble bubble-a"/><span className="auth-bubble bubble-b"/></div></div><form className="auth-card" onSubmit={submit}><span className="eyebrow">SUNDU / YOUR SPACE</span><h2>{signup ? 'Create your account' : 'Welcome back'}</h2><p>{signup ? 'Start keeping a clearer record of your fish.' : 'Sign in to continue to your fish-care space.'}</p>{signup && <label>Your name<input value={name} onChange={e=>setName(e.target.value)} placeholder="How should we call you?" autoComplete="name"/></label>}<label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete={signup?'new-password':'current-password'} required/></label>{error && <p className="form-error">{error}</p>}<button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Opening your space…' : signup ? 'Create account' : 'Sign in'} <span>→</span></button><div className="auth-switch">{signup ? 'Already have an account?' : 'New to Sundu?'} <Link to={signup?'/app/login':'/app/signup'}>{signup?'Sign in':'Create an account'}</Link></div><div className="preview-disclaimer"><ShieldCheck size={14}/> Preview interface only. Credentials are not sent to a server.</div></form></div></main>;
+  return <main className="auth-page"><div className="auth-top"><Brand/><Link to="/" className="back-home"><ArrowLeft size={15}/> Back to Sundu</Link></div><div className="auth-layout"><div className="auth-story"><span className="eyebrow">A calmer way to keep watch</span><h1>Care starts<br/>with <em>noticing.</em></h1><p>Bring your fish videos, observations and care history together in one place.</p><div className="auth-fish"><Fish size={110} strokeWidth={.8}/><span className="auth-bubble bubble-a"/><span className="auth-bubble bubble-b"/></div></div><GlassSurface
+    className="auth-glass-surface"
+    width="100%"
+    height="auto"
+    borderRadius={28}
+    borderWidth={0.12}
+    brightness={97}
+    opacity={0.9}
+    blur={20}
+    displace={0}
+    backgroundOpacity={0.2}
+    saturation={1.16}
+    distortionScale={0}
+    redOffset={0}
+            greenOffset={0}
+            blueOffset={0}
+          >
+  <form className="auth-card" onSubmit={submit}><span className="eyebrow">SUNDU / YOUR SPACE</span><h2>{signup ? 'Create your account' : 'Welcome back'}</h2><p>{signup ? 'Start keeping a clearer record of your fish.' : 'Sign in to continue to your fish-care space.'}</p>{signup && <label>Your name<input value={name} onChange={e=>setName(e.target.value)} placeholder="How should we call you?" autoComplete="name"/></label>}<label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete={signup?'new-password':'current-password'} required/></label>{error && <p className="form-error">{error}</p>}<button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Opening your space…' : signup ? 'Create account' : 'Sign in'} <span>→</span></button><div className="auth-switch">{signup ? 'Already have an account?' : 'New to Sundu?'} <Link to={signup?'/app/login':'/app/signup'}>{signup?'Sign in':'Create an account'}</Link></div><div className="preview-disclaimer"><ShieldCheck size={14}/> Preview interface only. Credentials are not sent to a server.</div></form></GlassSurface></div></main>;
 }
 
 function SideNav({ active, onClose }: { active: string; onClose: ()=>void }) {
@@ -43,7 +61,23 @@ function SideNav({ active, onClose }: { active: string; onClose: ()=>void }) {
 }
 
 function Overview({ tanks, uploads, onCreate }: { tanks: Tank[]; uploads: UploadDraft[]; onCreate: ()=>void }) {
-  return <div className="portal-content"><div className="portal-welcome"><div><span className="eyebrow">YOUR AQUARIUM SPACE</span><h1>A little more <em>understanding.</em></h1><p>Keep your tanks, video observations and care notes together.</p></div><div className="welcome-art"><Waves size={72}/></div></div><div className="portal-section-title"><div><span className="eyebrow">OVERVIEW</span><h2>Your tanks</h2></div><button className="button button-primary button-small" onClick={onCreate}><Plus size={16}/> Create tank</button></div>{tanks.length===0 ? <div className="empty-state"><div className="empty-art"><Fish size={48}/></div><h3>Your first tank starts here.</h3><p>Create a tank to organise your fish and link future video uploads to it.</p><button className="button button-primary" onClick={onCreate}>Create your first tank <ArrowLeft className="rotate-180" size={16}/></button></div> : <div className="tank-grid">{tanks.map(t=><article className="tank-card" key={t.id}><div className="tank-card-icon"><Fish size={24}/></div><span className="tank-status">YOUR TANK</span><h3>{t.name}</h3><p>{t.fishCount} {t.fishCount===1?'fish':'fish'}{t.volume?` · ${t.volume} L`:''}</p><div className="tank-meta">{t.temperature?`Water temperature ${t.temperature}°C`:'Temperature not added'}</div><Link to="/app/upload">Upload a video <span>→</span></Link></article>)}</div>}<div className="portal-section-title section-title-spaced"><div><span className="eyebrow">RECENT ACTIVITY</span><h2>Recent uploads</h2></div><Link to="/app/analysis" className="text-link">View all <ArrowLeft className="rotate-180" size={15}/></Link></div>{uploads.length===0?<div className="list-empty"><FileVideo size={20}/><span>No videos uploaded yet.</span><Link to="/app/upload">Upload your first clip</Link></div>:<div className="recent-list">{uploads.slice(0,4).map(u=><div className="recent-row" key={u.id}><FileVideo/><div><strong>{u.filename}</strong><small>{new Date(u.createdAt).toLocaleString()}</small></div><span className="status-chip">Received in preview</span></div>)}</div>}</div>;
+  return <div className="portal-content"><GlassSurface
+    className="portal-welcome-glass"
+    width="100%"
+    height="auto"
+    borderRadius={26}
+    borderWidth={0.12}
+    brightness={95}
+    opacity={0.9}
+    blur={18}
+    displace={0}
+    backgroundOpacity={0.18}
+    saturation={1.2}
+    distortionScale={0}
+    redOffset={0}
+            greenOffset={0}
+            blueOffset={0}
+          ><div className="portal-welcome"><div><span className="eyebrow">YOUR AQUARIUM SPACE</span><h1>A little more <em>understanding.</em></h1><p>Keep your tanks, video observations and care notes together.</p></div><div className="welcome-art"><Waves size={72}/></div></div></GlassSurface><div className="portal-section-title"><div><span className="eyebrow">OVERVIEW</span><h2>Your tanks</h2></div><button className="button button-primary button-small" onClick={onCreate}><Plus size={16}/> Create tank</button></div>{tanks.length===0 ? <div className="empty-state"><div className="empty-art"><Fish size={48}/></div><h3>Your first tank starts here.</h3><p>Create a tank to organise your fish and link future video uploads to it.</p><button className="button button-primary" onClick={onCreate}>Create your first tank <ArrowLeft className="rotate-180" size={16}/></button></div> : <div className="tank-grid">{tanks.map(t=><article className="tank-card" key={t.id}><div className="tank-card-icon"><Fish size={24}/></div><span className="tank-status">YOUR TANK</span><h3>{t.name}</h3><p>{t.fishCount} {t.fishCount===1?'fish':'fish'}{t.volume?` · ${t.volume} L`:''}</p><div className="tank-meta">{t.temperature?`Water temperature ${t.temperature}°C`:'Temperature not added'}</div><Link to="/app/upload">Upload a video <span>→</span></Link></article>)}</div>}<div className="portal-section-title section-title-spaced"><div><span className="eyebrow">RECENT ACTIVITY</span><h2>Recent uploads</h2></div><Link to="/app/analysis" className="text-link">View all <ArrowLeft className="rotate-180" size={15}/></Link></div>{uploads.length===0?<div className="list-empty"><FileVideo size={20}/><span>No videos uploaded yet.</span><Link to="/app/upload">Upload your first clip</Link></div>:<div className="recent-list">{uploads.slice(0,4).map(u=><div className="recent-row" key={u.id}><FileVideo/><div><strong>{u.filename}</strong><small>{new Date(u.createdAt).toLocaleString()}</small></div><span className="status-chip">Received in preview</span></div>)}</div>}</div>;
 }
 
 function CreateTank({ onSaved }: { onSaved: (tank: Tank)=>void }) {
@@ -83,7 +117,23 @@ export default function AppPortal() {
   const [drawer,setDrawer]=useState(false);const [tanks,setTanks]=useState<Tank[]>([]);const [uploads,setUploads]=useState<UploadDraft[]>([]);const navigate=useNavigate();const location=useLocation();const user=usePreviewUser();const active=location.pathname==='/app'?'/app/overview':location.pathname;
   useEffect(()=>{mockApi.listTanks().then(setTanks);mockApi.listUploads().then(setUploads);},[]);
   if(!user)return <Navigate to="/app/login" replace/>;
-  return <div className="app-frame"><aside className={`app-sidebar ${drawer?'drawer-open':''}`}><SideNav active={active} onClose={()=>setDrawer(false)}/></aside>{drawer&&<button className="drawer-scrim" onClick={()=>setDrawer(false)} aria-label="Close navigation"/>}<main className="app-main"><header className="app-topbar"><button className="mobile-menu app-menu-toggle" onClick={()=>setDrawer(true)} aria-label="Open navigation"><Menu/></button><div className="breadcrumb"><span>My space</span><b>/</b><strong>{nav.find(n=>active.startsWith(n.path))?.label||'Overview'}</strong></div><div className="topbar-right"><span className="preview-pill">PREVIEW</span><div className="top-avatar">{user.name.slice(0,1).toUpperCase()}</div></div></header><RoutesContent tanks={tanks} uploads={uploads} setTanks={setTanks} setUploads={setUploads} navigate={navigate}/></main></div>;
+  return <div className="app-frame"><aside className={`app-sidebar ${drawer?'drawer-open':''}`}><SideNav active={active} onClose={()=>setDrawer(false)}/></aside>{drawer&&<button className="drawer-scrim" onClick={()=>setDrawer(false)} aria-label="Close navigation"/>}<main className="app-main"><GlassSurface
+    className="app-topbar-glass"
+    width="100%"
+    height="auto"
+    borderRadius={0}
+    borderWidth={0.06}
+    brightness={98}
+    opacity={0.92}
+    blur={18}
+    displace={0}
+    backgroundOpacity={0.16}
+    saturation={1.1}
+    distortionScale={0}
+    redOffset={0}
+            greenOffset={0}
+            blueOffset={0}
+          ><header className="app-topbar"><button className="mobile-menu app-menu-toggle" onClick={()=>setDrawer(true)} aria-label="Open navigation"><Menu/></button><div className="breadcrumb"><span>My space</span><b>/</b><strong>{nav.find(n=>active.startsWith(n.path))?.label||'Overview'}</strong></div><div className="topbar-right"><span className="preview-pill">PREVIEW</span><div className="top-avatar">{user.name.slice(0,1).toUpperCase()}</div></div></header></GlassSurface><RoutesContent tanks={tanks} uploads={uploads} setTanks={setTanks} setUploads={setUploads} navigate={navigate}/></main></div>;
 }
 
 function RoutesContent({tanks,uploads,setTanks,setUploads,navigate}:{tanks:Tank[];uploads:UploadDraft[];setTanks:(v:Tank[])=>void;setUploads:(v:UploadDraft[])=>void;navigate:(path:string)=>void}){

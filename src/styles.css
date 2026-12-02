@@ -235,7 +235,7 @@
 }
 .feature-stack-desktop{display:block;max-width:1040px;margin:0 auto}
 .feature-scroll{overflow:visible!important;max-width:100%;padding:0!important}
-.feature-scroll>div{padding:0!important}
+.feature-scroll>div{padding-left:0!important;padding-right:0!important}
 .feature-stack-item{
   padding:0!important;overflow:hidden;isolation:isolate;
   border:1px solid rgba(185,214,238,.88)!important;
@@ -616,3 +616,405 @@
 @media(prefers-reduced-motion:reduce){
   .public-site .hero-video-background{background:linear-gradient(145deg,#061B45,#0D4B86 62%,#1598D4)}
 }
+
+/* ==========================================================================
+   Ocean glass system — shared visual language for the public site and app.
+   ========================================================================== */
+:root{
+  --sundu-deep:#061B45;
+  --sundu-navy:#0B2A4A;
+  --sundu-blue:#0D72CD;
+  --sundu-cyan:#50D6EC;
+  --sundu-ice:#EAF6FF;
+  --sundu-foam:#F5FAFF;
+  --sundu-border:rgba(177,216,244,.68);
+  --sundu-shadow:0 20px 58px rgba(5,35,76,.095);
+}
+.public-site,.app-frame,.auth-page{color:var(--sundu-navy)}
+.public-site a,.app-frame a,.auth-page a{transition:color .22s ease}
+.public-site button,.app-frame button,.auth-page button{transition:background .22s ease,border-color .22s ease,box-shadow .22s ease,transform .22s ease}
+
+/* Glass navbar and hero action rail */
+.site-header{z-index:100}
+.nav-glass-surface{
+  width:min(1240px,calc(100% - 48px))!important;
+  min-height:66px;
+  margin:14px auto 0;
+  border:1px solid rgba(237,249,255,.72);
+  box-shadow:0 15px 44px rgba(0,18,49,.19),inset 0 1px 0 rgba(255,255,255,.62);
+  background:rgba(226,244,255,.16);
+}
+.nav-glass-surface>div:last-child{justify-content:stretch!important;align-items:stretch!important;padding:0!important}
+.nav-shell{
+  width:100%;max-width:none;margin:0;
+  min-height:64px;padding:10px 22px;
+  background:transparent!important;border:0!important;box-shadow:none!important;
+}
+.nav-glass-surface .desktop-nav{color:#1B456D}
+.nav-glass-surface .nav-try{
+  border:1px solid rgba(255,255,255,.55);
+  background:rgba(239,249,255,.7);
+  color:#0B65B4;
+}
+.nav-glass-surface .nav-signin{color:#143D64}
+.hero-inner-video{grid-template-columns:minmax(0,1fr)!important;max-width:1120px;gap:0!important}
+.hero-copy-video{max-width:850px}
+.hero-copy-video h1{max-width:850px}
+.hero-actions-glass{
+  display:inline-flex;width:fit-content!important;max-width:100%;
+  margin-top:26px;border:1px solid rgba(215,245,255,.32);
+  box-shadow:0 16px 40px rgba(0,15,46,.16),inset 0 1px 0 rgba(255,255,255,.2);
+}
+.hero-actions-glass>div:last-child{justify-content:flex-start!important;align-items:center!important;padding:5px!important}
+.hero-copy-video .hero-buttons{margin-top:0;padding:0 4px;gap:11px}
+.hero-copy-video .hero-note-light{margin-top:21px}
+.hero-side-card{display:none!important}
+
+/* A consistent glass material across the solution story and every card. */
+.solution-section{background:linear-gradient(180deg,#fff 0%,#F8FCFF 72%,#F5FAFF 100%)}
+.story-panel-photo,.step-card,.feature-mobile-card,.feature-stack-item,.about-card-spotlight{
+  border:1px solid var(--sundu-border);
+  border-radius:26px;
+  box-shadow:var(--sundu-shadow);
+}
+.story-panel-photo{
+  background:linear-gradient(118deg,rgba(234,246,255,.94),rgba(255,255,255,.88) 54%,rgba(221,243,255,.9));
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+}
+.story-photo{border-radius:24px}
+.step-card{
+  position:relative;overflow:hidden;
+  background:linear-gradient(145deg,rgba(255,255,255,.92),rgba(231,246,255,.82));
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  border-color:rgba(182,219,244,.8);
+  box-shadow:0 14px 40px rgba(5,35,76,.075),inset 0 1px 0 rgba(255,255,255,.88);
+  transition:transform .32s cubic-bezier(.2,.8,.2,1),box-shadow .32s,border-color .32s;
+}
+.step-card::before{
+  content:"";position:absolute;inset:0 0 auto;height:2px;
+  background:linear-gradient(90deg,transparent,#50D6EC 35%,#0D72CD 72%,transparent);
+  opacity:.72;
+}
+.step-card:hover{
+  border-color:rgba(80,214,236,.82);
+  box-shadow:0 22px 52px rgba(5,35,76,.12),inset 0 1px 0 rgba(255,255,255,.92);
+}
+.step-card-top>span:first-child{color:#7390AA}
+.step-symbol{background:rgba(13,114,205,.09);color:#0D72CD}
+.step-helper{color:#6A839B}
+.step-helper span{background:#50D6EC}
+.feature-stack-item{
+  background:transparent!important;border:0!important;padding:0!important;overflow:visible!important;
+  box-shadow:none!important;
+}
+.feature-glass-surface{
+  width:100%!important;height:100%!important;
+  border:1px solid rgba(185,223,246,.85);
+  box-shadow:0 23px 62px rgba(5,33,78,.13),inset 0 1px 0 rgba(255,255,255,.88);
+}
+.feature-glass-surface>div:last-child{
+  justify-content:stretch!important;align-items:stretch!important;padding:0!important;
+}
+.feature-glass-surface .feature-card-inner{width:100%;height:100%;border-radius:inherit;overflow:hidden}
+.feature-stack-desktop{padding:12px 0 0}
+.feature-stack-mobile .feature-mobile-card{
+  background:linear-gradient(145deg,rgba(255,255,255,.95),rgba(231,246,255,.86));
+  border:1px solid rgba(185,223,246,.85);
+  box-shadow:0 15px 40px rgba(5,33,78,.09),inset 0 1px 0 rgba(255,255,255,.92);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
+  transition:transform .3s,box-shadow .3s,border-color .3s;
+}
+.feature-stack-mobile .feature-mobile-card:hover{
+  border-color:rgba(80,214,236,.82);
+  box-shadow:0 21px 50px rgba(5,33,78,.12);
+}
+.feature-mobile-card .feature-visual{
+  background:linear-gradient(145deg,#DDF3FF,#F4FBFF 60%,#C8E9FA);
+}
+.feature-footnote{color:#607B94}
+
+/* Repair the actual ScrollStack: sticky cards need overflow:clip, not overflow:hidden,
+   and the library must be allowed to calculate its own inline vertical padding. */
+.features-section{overflow:clip!important}
+.feature-scroll{overflow:visible!important}
+.feature-scroll>div{padding-left:0!important;padding-right:0!important}
+.feature-stack-item [data-scroll-stack-dim],
+.feature-glass-surface{will-change:transform,filter}
+.feature-stack-item{isolation:isolate}
+.feature-stack-item .feature-card-inner{min-height:360px}
+
+/* Spotlight and social glass continue the same cyan edge language. */
+.about-card-spotlight{
+  border-color:rgba(185,223,246,.9)!important;
+  box-shadow:0 26px 72px rgba(5,35,76,.1)!important;
+}
+.about-glass-icons{filter:drop-shadow(0 10px 18px rgba(13,114,205,.1))}
+
+/* Authentication: ocean gradient + real React Bits Glass Surface panel. */
+.auth-page{
+  position:relative;isolation:isolate;overflow:hidden;
+  min-height:100vh;
+  background:
+    radial-gradient(ellipse at 8% 14%,rgba(80,214,236,.2),transparent 34%),
+    radial-gradient(ellipse at 88% 76%,rgba(13,114,205,.16),transparent 35%),
+    linear-gradient(135deg,#F7FBFF 0%,#EAF6FF 52%,#F8FCFF 100%);
+}
+.auth-page::before,.auth-page::after{
+  content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(1px);
+  border:1px solid rgba(13,114,205,.1);
+}
+.auth-page::before{width:420px;height:420px;right:-180px;top:14%;box-shadow:0 0 0 28px rgba(13,114,205,.025),0 0 0 58px rgba(80,214,236,.035)}
+.auth-page::after{width:260px;height:260px;left:-120px;bottom:-80px;box-shadow:0 0 0 24px rgba(80,214,236,.04),0 0 0 55px rgba(13,114,205,.025)}
+.auth-top,.auth-layout{position:relative;z-index:1}
+.auth-layout{align-items:center}
+.auth-story h1{color:#061B45}
+.auth-story h1 em{color:#0D72CD}
+.auth-story>p{color:#58718B}
+.auth-fish{color:#48BBDD;filter:drop-shadow(0 12px 24px rgba(13,114,205,.16))}
+.auth-bubble{border-color:rgba(13,114,205,.3);animation:auth-bubble-float 5.8s ease-in-out infinite}
+.bubble-b{animation-delay:-2.4s}
+.auth-glass-surface{
+  width:100%!important;max-width:460px;
+  border:1px solid rgba(255,255,255,.88);
+  box-shadow:0 28px 78px rgba(5,35,76,.13),inset 0 1px 0 rgba(255,255,255,.85);
+}
+.auth-glass-surface>div:last-child{justify-content:stretch!important;align-items:stretch!important;padding:0!important}
+.auth-card{
+  width:100%;padding:38px;
+  border:0;background:transparent;box-shadow:none;
+}
+.auth-card h2{color:#061B45}
+.auth-card>p{color:#617D96}
+.auth-card label{color:#294F73}
+.auth-card input{background:rgba(246,251,255,.78);border-color:rgba(170,207,234,.65)}
+.auth-card input:focus{border-color:#50D6EC;box-shadow:0 0 0 4px rgba(80,214,236,.16)}
+.auth-switch a{color:#0D72CD}
+.preview-disclaimer{border-color:rgba(164,207,236,.45);color:#68839B}
+.preview-disclaimer svg{color:#0D72CD}
+
+/* App workspace — same ocean palette, same glass material, clearer hierarchy. */
+.app-frame{
+  --app-deep:#061B45;
+  --app-blue:#0D72CD;
+  --app-cyan:#50D6EC;
+  --app-ice:#EAF6FF;
+  --app-border:rgba(175,215,243,.7);
+  min-height:100vh;
+  background:
+    radial-gradient(ellipse at 84% 8%,rgba(80,214,236,.11),transparent 29%),
+    linear-gradient(145deg,#F4FAFF 0%,#EAF5FF 52%,#F8FCFF 100%);
+  color:#0B2A4A;
+}
+.app-sidebar{
+  background:rgba(245,251,255,.78);
+  border-right:1px solid rgba(255,255,255,.9);
+  box-shadow:12px 0 42px rgba(5,35,76,.055);
+  backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);
+}
+.app-sidebar-head{padding-bottom:24px}
+.app-sidebar .brand{color:#061B45}
+.app-sidebar .brand-icon,.app-sidebar .brand-period{color:#0D72CD}
+.sidebar-user{
+  border:1px solid rgba(255,255,255,.92);
+  background:linear-gradient(135deg,rgba(255,255,255,.86),rgba(222,242,255,.62));
+  box-shadow:0 9px 24px rgba(5,35,76,.055),inset 0 1px 0 rgba(255,255,255,.9);
+  backdrop-filter:blur(15px);-webkit-backdrop-filter:blur(15px);
+}
+.avatar,.top-avatar{background:linear-gradient(145deg,#D8F4FF,#C9E7FF);color:#0D72CD}
+.sidebar-label{color:#6E8EAA}
+.app-nav a{color:#54728E;transition:background .24s,color .24s,transform .24s}
+.app-nav a:hover{background:rgba(13,114,205,.075);color:#0D72CD;transform:translateX(3px)}
+.app-nav a.active{
+  color:#075FAB;
+  background:linear-gradient(105deg,rgba(13,114,205,.13),rgba(80,214,236,.13));
+  box-shadow:inset 3px 0 0 #0D72CD;
+}
+.sidebar-help{
+  background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(223,243,255,.72));
+  border:1px solid rgba(255,255,255,.92);
+  box-shadow:0 12px 30px rgba(5,35,76,.06);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+}
+.help-icon{background:linear-gradient(145deg,#E4F8FF,#DCEEFF);color:#0D72CD}
+.sidebar-help a{color:#0D72CD}
+.sidebar-logout{transition:color .2s,background .2s}
+.sidebar-logout:hover{background:rgba(13,114,205,.06);color:#0D72CD}
+.app-topbar-glass{
+  position:sticky;top:0;z-index:50;width:100%!important;height:70px;
+  border-width:0 0 1px;border-color:rgba(255,255,255,.88);
+  background:rgba(242,249,255,.64);
+  box-shadow:0 10px 30px rgba(5,35,76,.055);
+}
+.app-topbar-glass>div:last-child{justify-content:stretch!important;align-items:stretch!important;padding:0!important}
+.app-topbar{background:transparent;border:0;padding:0 38px}
+.breadcrumb{color:#7992A9}
+.breadcrumb strong{color:#123F68}
+.preview-pill{background:rgba(80,214,236,.16);color:#0A6594;border:1px solid rgba(80,214,236,.3)}
+.portal-content{animation:portal-rise .48s cubic-bezier(.22,1,.36,1) both}
+.portal-welcome-glass{
+  width:100%!important;
+  border:1px solid rgba(255,255,255,.7);
+  box-shadow:0 25px 68px rgba(5,35,76,.14),inset 0 1px 0 rgba(255,255,255,.25);
+}
+.portal-welcome-glass>div:last-child{justify-content:stretch!important;align-items:stretch!important;padding:0!important}
+.portal-welcome{
+  width:100%;min-height:188px;padding:36px 40px;border:0;border-radius:24px;
+  background:
+    radial-gradient(ellipse at 90% 8%,rgba(80,214,236,.28),transparent 39%),
+    linear-gradient(118deg,#061B45 0%,#0A3C79 58%,#0D72CD 100%);
+  box-shadow:none;color:#fff;
+}
+.portal-welcome .eyebrow{color:#A7EAF7}
+.portal-welcome h1{color:#fff}
+.portal-welcome h1 em{color:#75E5F5}
+.portal-welcome p{color:rgba(231,246,255,.82)}
+.welcome-art{color:#70E1F2;opacity:.88;filter:drop-shadow(0 10px 24px rgba(80,214,236,.18))}
+.portal-section-title h1,.portal-section-title h2{color:#061B45}
+.portal-section-title p{color:#627F99}
+.portal-section-title .eyebrow{color:#3E83B5}
+.portal-section-title{margin-top:42px}
+.tank-grid{gap:18px}
+.tank-card,.empty-state,.portal-form,.upload-details,.recent-list,.list-empty,.toggle-row,.dropzone{
+  border:1px solid rgba(255,255,255,.92);
+  border-radius:22px;
+  background:linear-gradient(145deg,rgba(255,255,255,.86),rgba(234,247,255,.78));
+  box-shadow:0 16px 42px rgba(5,35,76,.075),inset 0 1px 0 rgba(255,255,255,.95);
+  backdrop-filter:blur(17px);-webkit-backdrop-filter:blur(17px);
+}
+.tank-card{
+  padding:24px;overflow:hidden;
+  transition:transform .32s cubic-bezier(.2,.8,.2,1),box-shadow .32s,border-color .32s;
+}
+.tank-card::before{
+  content:"";position:absolute;inset:0 0 auto;height:3px;
+  background:linear-gradient(90deg,transparent,#50D6EC,#0D72CD,transparent);
+  opacity:.7;
+}
+.tank-card:hover{transform:translateY(-6px);border-color:rgba(80,214,236,.86);box-shadow:0 24px 56px rgba(5,35,76,.12)}
+.tank-card-icon{background:linear-gradient(145deg,#DDF7FF,#D9ECFF);color:#0D72CD}
+.tank-status{color:#4E85AD}
+.tank-card h3{color:#0B2A4A}
+.tank-card p{color:#5B7893}
+.tank-meta{border-color:rgba(152,196,227,.35);color:#718DA5}
+.tank-card>a{color:#0D72CD}
+.empty-state{border-style:solid;min-height:280px}
+.empty-art{background:linear-gradient(145deg,#E0F8FF,#DBEEFF);color:#0D72CD;box-shadow:inset 0 1px 0 #fff}
+.empty-state h3{color:#0B2A4A}
+.empty-state p{color:#647F98}
+.portal-form,.upload-details{padding:28px}
+.portal-form label,.upload-details label,.auth-card label{color:#2B5277}
+.portal-form input,.upload-details select,.auth-card input{
+  border-color:rgba(166,207,236,.7);
+  background:rgba(247,252,255,.86);
+  color:#123D66;
+}
+.portal-form input:focus,.upload-details select:focus{border-color:#50D6EC;box-shadow:0 0 0 4px rgba(80,214,236,.15)}
+.recent-list{overflow:hidden}
+.recent-row{border-color:rgba(166,207,236,.3);transition:background .22s}
+.recent-row:hover{background:rgba(222,244,255,.58)}
+.recent-row>svg{color:#0D72CD}
+.recent-row small{color:#7892A8}
+.list-empty{color:#5C7C96}
+.list-empty svg{color:#0D72CD}
+.list-empty a{color:#0D72CD}
+.status-chip{background:rgba(80,214,236,.16);color:#0B6794;border:1px solid rgba(80,214,236,.28)}
+.dropzone{border:1.5px dashed rgba(13,114,205,.38);background:rgba(255,255,255,.62)}
+.dropzone:hover,.dropzone.has-file{border-color:#0D72CD;background:rgba(233,247,255,.9);box-shadow:0 16px 42px rgba(13,114,205,.1)}
+.drop-icon{background:linear-gradient(145deg,#DFF8FF,#E2F0FF);color:#0D72CD}
+.view-choice button{border-color:rgba(166,207,236,.62);background:rgba(255,255,255,.72)}
+.view-choice button.selected{border-color:#50D6EC;background:rgba(80,214,236,.13);color:#075FAB;box-shadow:0 0 0 3px rgba(80,214,236,.1)}
+.toggle-row{background:rgba(255,255,255,.62)}
+.toggle-row input{accent-color:#0D72CD}
+.inline-notice{background:rgba(80,214,236,.1);border:1px solid rgba(80,214,236,.3);color:#145278;border-radius:18px;box-shadow:0 12px 28px rgba(5,35,76,.045)}
+.inline-notice p{color:#527690}
+.inline-notice a{color:#0D72CD}
+.button-primary{
+  background:linear-gradient(115deg,#0D72CD,#087FCF 55%,#1598D4);
+  box-shadow:0 12px 28px rgba(13,114,205,.22);
+}
+.button-primary:hover{box-shadow:0 17px 36px rgba(13,114,205,.3);transform:translateY(-2px)}
+.button-quiet{background:rgba(255,255,255,.78);border:1px solid rgba(166,207,236,.7);color:#164F82}
+.button-quiet:hover{background:#fff;border-color:#50D6EC}
+.form-error{border:1px solid rgba(229,72,77,.18)}
+.app-frame .text-link{color:#0D72CD}
+.app-frame .app-main{min-width:0}
+.app-frame .app-sidebar,.app-frame .app-main{transition:background .25s ease}
+.drawer-scrim{backdrop-filter:blur(5px)}
+.app-menu-toggle{color:#0D72CD}
+
+/* Purposeful movement: entrance reveals, hover lift and calm ambient motion. */
+@keyframes portal-rise{
+  from{opacity:0;transform:translateY(15px)}
+  to{opacity:1;transform:translateY(0)}
+}
+@keyframes auth-bubble-float{
+  0%,100%{transform:translate3d(0,0,0)}
+  50%{transform:translate3d(8px,-15px,0)}
+}
+@keyframes glass-shimmer{
+  0%,100%{opacity:.25;transform:translateX(-14%)}
+  50%{opacity:.75;transform:translateX(14%)}
+}
+.step-card,.tank-card,.feature-mobile-card,.recent-row,.app-nav a,.button-primary{will-change:transform}
+@media(hover:hover) and (pointer:fine){
+  .step-card:hover,.feature-mobile-card:hover{transform:translateY(-5px)}
+}
+@media(max-width:1000px){
+  .portal-welcome{padding:30px}
+  .nav-glass-surface{width:calc(100% - 38px)!important}
+}
+@media(max-width:760px){
+  .nav-glass-surface{width:calc(100% - 24px)!important;margin-top:8px;border-radius:18px}
+  .nav-shell{min-height:58px;padding:8px 12px}
+  .hero-actions-glass{width:100%!important}
+  .hero-actions-glass>div:last-child{width:100%}
+  .hero-copy-video .hero-buttons{width:100%;justify-content:flex-start;flex-wrap:wrap}
+  .hero-video{padding-bottom:140px}
+  .feature-stack-desktop{display:none}
+  .feature-stack-mobile{display:grid}
+  .auth-glass-surface{max-width:100%}
+  .auth-card{padding:25px}
+  .app-topbar-glass{height:61px}
+  .app-topbar{height:61px;padding:0 17px}
+  .portal-welcome-glass{width:100%!important}
+  .portal-welcome{min-height:158px;padding:24px 20px}
+  .portal-content{padding:22px 16px 45px}
+  .app-sidebar{background:rgba(243,250,255,.94)}
+  .tank-grid{grid-template-columns:1fr}
+}
+@media(max-width:380px){
+  .nav-glass-surface{width:calc(100% - 16px)!important}
+  .hero-copy-video h1{font-size:48px}
+}
+@media(prefers-reduced-motion:reduce){
+  .auth-bubble,.portal-content{animation:none!important}
+  .tank-card,.step-card,.feature-mobile-card,.button-primary{transition:none!important}
+}
+
+/* The route wave is a transition overlay, not a page-load screen. */
+.route-wave-overlay{
+  background:rgba(4,20,53,.94);
+  backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);
+}
+.route-wave-center{color:#F4FBFF}
+.route-wave-center strong span{color:#50D6EC}
+.route-wave-center small{color:#A7D8EA}
+.route-wave-mark{color:#50D6EC}
+.route-wave-overlay .wave-one{fill:#B9F4FF;opacity:.24}
+.route-wave-overlay .wave-two{fill:#46C6E6;opacity:.34}
+.route-wave-overlay .wave-three{fill:#0D72CD;opacity:.72}
+
+
+/* Keep the navigation glass luminous against the moving dark whale footage. */
+.nav-glass-surface{
+  background:rgba(232,247,255,.64)!important;
+  -webkit-backdrop-filter:blur(25px) saturate(150%)!important;
+  backdrop-filter:blur(25px) saturate(150%)!important;
+  border:1px solid rgba(255,255,255,.82)!important;
+  box-shadow:0 15px 44px rgba(0,18,49,.2),inset 0 1px 0 rgba(255,255,255,.8)!important;
+}
+.nav-glass-surface .brand,.nav-glass-surface .desktop-nav,.nav-glass-surface .nav-signin{color:#0B2A4A!important}
+.nav-glass-surface .nav-try{background:rgba(255,255,255,.8);color:#075FAB;border-color:rgba(255,255,255,.9)}
+.nav-glass-surface .nav-try:hover{background:#fff}
+
+.portal-welcome-glass>div:last-child>.portal-welcome{width:100%}

@@ -9,6 +9,7 @@ These TypeScript component sources were copied from the official free React Bits
 ## Integrated on the public landing page
 
 - **ScrollStack** — desktop feature-card presentation; mobile uses a regular responsive card list.
+- **GlassSurface** — refractive/frosted surfaces for the public navbar, hero actions, stacked feature cards, authentication form and app panels.
 - **SpotlightCard** — pointer spotlight around the creator/About panel.
 - **GlassIcons** — LinkedIn and GitHub contact links.
 - **Folder** — video-library illustration in the storage feature.

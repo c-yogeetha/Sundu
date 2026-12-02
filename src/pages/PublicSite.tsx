@@ -12,6 +12,7 @@ import Folder from '../components/reactbits/Folder';
 import GlassIcons from '../components/reactbits/GlassIcons';
 import ScrollStack, { ScrollStackItem } from '../components/reactbits/ScrollStack';
 import SpotlightCard from '../components/reactbits/SpotlightCard';
+import GlassSurface from '../components/reactbits/GlassSurface';
 
 const BlobCursor = lazy(() => import('../components/reactbits/BlobCursor'));
 
@@ -90,6 +91,23 @@ function Header() {
 
   return (
     <header className={`site-header ${scrolled ? 'site-header-scrolled' : ''}`}>
+      <GlassSurface
+        className="nav-glass-surface"
+        width="100%"
+        height="auto"
+        borderRadius={24}
+        borderWidth={0.12}
+        brightness={96}
+        opacity={0.88}
+        blur={18}
+        displace={0}
+        backgroundOpacity={0.18}
+        saturation={1.16}
+        distortionScale={0}
+        redOffset={0}
+            greenOffset={0}
+            blueOffset={0}
+          >
       <div className="nav-shell">
         <Brand />
         <nav className={`desktop-nav ${open ? 'nav-open' : ''}`} aria-label="Main navigation">
@@ -98,12 +116,12 @@ function Header() {
               {item.label}
             </a>
           ))}
-          <a href="/app/login" target="_blank" rel="noreferrer" className="nav-try">
+          <Link to="/app/login" className="nav-try">
             Try it out <ArrowUpRight />
-          </a>
+          </Link>
         </nav>
         <div className="nav-actions">
-          <Link to="/app/login" target="_blank" className="nav-signin">Sign in</Link>
+          <Link to="/app/login" className="nav-signin">Sign in</Link>
           <button
             className="mobile-menu"
             aria-label={open ? 'Close menu' : 'Open menu'}
@@ -114,6 +132,7 @@ function Header() {
           </button>
         </div>
       </div>
+      </GlassSurface>
     </header>
   );
 }
@@ -192,35 +211,37 @@ function Hero() {
           <p className="hero-lede hero-lede-light">
             Fish cannot tell us when something feels wrong. Sundu helps you notice the little changes in their behaviour, one video at a time.
           </p>
+          <GlassSurface
+            className="hero-actions-glass"
+            width="fit-content"
+            height="auto"
+            borderRadius={18}
+            borderWidth={0.12}
+            brightness={96}
+            opacity={0.9}
+            blur={15}
+            displace={0}
+            backgroundOpacity={0.14}
+            saturation={1.18}
+            distortionScale={0}
+            redOffset={0}
+            greenOffset={0}
+            blueOffset={0}
+          >
           <div className="hero-buttons">
-            <a className="button button-primary" href="/app/login" target="_blank" rel="noreferrer">
+            <Link className="button button-primary" to="/app/login">
               Try it out <ArrowRight size={17} />
-            </a>
+            </Link>
             <a className="button button-glass" href="#solution">
               Discover Sundu <ArrowDown size={16} />
             </a>
           </div>
+          </GlassSurface>
           <div className="hero-note hero-note-light">
             <Heart size={15} /> Made with care for the ones who cannot ask for it.
           </div>
         </motion.div>
 
-        <motion.aside
-          className="hero-side-card"
-          initial={reduce ? false : { opacity: 0, x: 18, y: 8 }}
-          animate={{ opacity: 1, x: 0, y: 0 }}
-          transition={{ duration: 0.82, delay: 0.14 }}
-          aria-label="Sundu's approach"
-        >
-          <span className="hero-side-label">A LITTLE CLOSER TO THEIR WORLD</span>
-          <div className="hero-side-steps">
-            <span><i>01</i> Observe</span>
-            <span><i>02</i> Understand</span>
-            <span><i>03</i> Care</span>
-          </div>
-          <p>Small changes deserve a closer look.</p>
-          <div className="hero-side-rule"><span /></div>
-        </motion.aside>
       </div>
 
       <div className="hero-bottom-line hero-bottom-line-light">
@@ -232,6 +253,7 @@ function Hero() {
 }
 
 function Solution() {
+  const reduce = useReducedMotion();
   const steps = [
     { n: '01', title: 'Upload', text: 'Choose a clip from your device and tell us a little about the tank.', helper: 'Your video stays at the centre of the process.', icon: '↑' },
     { n: '02', title: 'Processing', text: 'The video is prepared, fish are detected and their movement is followed.', helper: 'A little patience while we look closer.', icon: '◌' },
@@ -279,8 +301,11 @@ function Solution() {
           <motion.article
             className="step-card"
             key={step.n}
-            whileHover={{ y: -6 }}
-            transition={{ duration: 0.22 }}
+            initial={reduce ? false : { opacity: 0, y: 26 }}
+            whileInView={reduce ? undefined : { opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.28 }}
+            whileHover={reduce ? undefined : { y: -7, scale: 1.012 }}
+            transition={reduce ? { duration: 0 } : { duration: 0.52, delay: index * 0.08, ease: [0.22, 1, 0.36, 1] }}
           >
             <div className="step-card-top">
               <span>{step.n} / 03</span>
@@ -296,9 +321,9 @@ function Solution() {
 
       <div className="solution-cta">
         <span>Curious what your video could tell you?</span>
-        <a href="/app/login" target="_blank" rel="noreferrer" className="text-link">
+        <Link to="/app/login" className="text-link">
           Try Sundu <ArrowRight size={16} />
-        </a>
+        </Link>
       </div>
     </section>
   );
@@ -365,6 +390,7 @@ function FeatureCard({ feature }: { feature: (typeof features)[number] }) {
 }
 
 function Features() {
+  const reduce = useReducedMotion();
   return (
     <section className="section features-section" id="features">
       <div className="features-glow features-glow-one" aria-hidden="true" />
@@ -385,7 +411,7 @@ function Features() {
           stackPosition={108}
           itemScale={0.035}
           baseScale={0.96}
-          dimAmount={0.08}
+          dimAmount={0.24}
           blurAmount={0}
           tiltAmount={0}
           rotationAmount={0}
@@ -397,19 +423,45 @@ function Features() {
             <ScrollStackItem
               key={feature.number}
               itemClassName="feature-stack-item"
-              style={{ height: '340px', background: '#FFFFFF', borderRadius: '28px' }}
+              style={{ height: '360px', background: 'transparent', borderRadius: '28px', boxShadow: 'none' }}
             >
-              <FeatureCard feature={feature} />
+              <GlassSurface
+                className="feature-glass-surface"
+                width="100%"
+                height="100%"
+                borderRadius={28}
+                borderWidth={0.1}
+                brightness={97}
+                opacity={0.88}
+                blur={16}
+                displace={0}
+                backgroundOpacity={0.3}
+                saturation={1.14}
+                distortionScale={0}
+                redOffset={0}
+                greenOffset={0}
+                blueOffset={0}
+              >
+                <FeatureCard feature={feature} />
+              </GlassSurface>
             </ScrollStackItem>
           ))}
         </ScrollStack>
       </div>
 
       <div className="feature-stack-mobile">
-        {features.map(feature => (
-          <article className="feature-mobile-card" key={feature.number}>
+        {features.map((feature, index) => (
+          <motion.article
+            className="feature-mobile-card"
+            key={feature.number}
+            initial={reduce ? false : { opacity: 0, y: 24 }}
+            whileInView={reduce ? undefined : { opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.16 }}
+            whileHover={reduce ? undefined : { y: -4 }}
+            transition={reduce ? { duration: 0 } : { duration: 0.48, delay: index * 0.045 }}
+          >
             <FeatureCard feature={feature} />
-          </article>
+          </motion.article>
         ))}
       </div>
 
@@ -526,9 +578,9 @@ function Footer() {
       <div className="footer-main">
         <Brand light />
         <p>Notice the little things.<br />Care a little better.</p>
-        <a className="footer-cta" href="/app/login" target="_blank" rel="noreferrer">
+        <Link className="footer-cta" to="/app/login">
           Step inside <ArrowRight size={16} />
-        </a>
+        </Link>
       </div>
       <div className="footer-bottom">
         <span>© {new Date().getFullYear()} Sundu. Built with care.</span>

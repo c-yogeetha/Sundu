@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { FishMark } from './components/Brand';
@@ -6,21 +6,31 @@ import Waves from './components/Waves';
 import PublicSite from './pages/PublicSite';
 import AppPortal, { AuthPage } from './pages/AppPortal';
 
+function routePhase(pathname: string) {
+  if (pathname === '/') return 'public';
+  if (pathname === '/app/login' || pathname === '/app/signup') return 'auth';
+  return 'workspace';
+}
+
 function RouteWaveLoader() {
   const location = useLocation();
   const reduceMotion = useReducedMotion();
-  const [visible, setVisible] = useState(true);
+  const previousPath = useRef<string | null>(null);
+  const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (reduceMotion) {
+    const previous = previousPath.current;
+    previousPath.current = location.pathname;
+
+    if (!previous || previous === location.pathname || routePhase(previous) === routePhase(location.pathname) || reduceMotion) {
       setVisible(false);
       return;
     }
 
     setVisible(true);
-    const timer = window.setTimeout(() => setVisible(false), 720);
+    const timer = window.setTimeout(() => setVisible(false), 680);
     return () => window.clearTimeout(timer);
-  }, [location.key, reduceMotion]);
+  }, [location.pathname, reduceMotion]);
 
   return (
     <AnimatePresence>
