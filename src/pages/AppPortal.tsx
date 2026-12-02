@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronDown, CircleHelp, FileVideo, Fish, HardDrive, LayoutDashboard, LogOut, Menu, Plus, ShieldCheck, UploadCloud, Waves, X } from 'lucide-react';
+import { Activity, ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronDown, CircleHelp, FileVideo, Fish, HardDrive, LayoutDashboard, LogOut, Menu, Plus, ShieldCheck, UploadCloud, X } from 'lucide-react';
 import Brand from '../components/Brand';
+import Folder from '../components/reactbits/Folder';
 import { mockApi, type Tank, type UploadDraft } from '../lib/mockApi';
 
 const nav = [
@@ -44,7 +45,7 @@ function SideNav({ active, onClose }: { active: string; onClose: ()=>void }) {
 }
 
 function Overview({ tanks, uploads, onCreate }: { tanks: Tank[]; uploads: UploadDraft[]; onCreate: ()=>void }) {
-  return <div className="portal-content"><div className="portal-welcome-panel"><div className="portal-welcome"><div><span className="eyebrow">YOUR AQUARIUM SPACE</span><h1>A little more <em>understanding.</em></h1><p>Keep your tanks, video observations and care notes together.</p></div><div className="welcome-art"><Waves size={72}/></div></div></div><div className="portal-section-title"><div><span className="eyebrow">OVERVIEW</span><h2>Your tanks</h2></div><button className="button button-primary button-small" onClick={onCreate}><Plus size={16}/> Create tank</button></div>{tanks.length===0 ? <div className="empty-state"><div className="empty-art"><Fish size={48}/></div><h3>Your first tank starts here.</h3><p>Create a tank to organise your fish and link future video uploads to it.</p><button className="button button-primary" onClick={onCreate}>Create your first tank <ArrowLeft className="rotate-180" size={16}/></button></div> : <div className="tank-grid">{tanks.map(t=><article className="tank-card" key={t.id}><div className="tank-card-icon"><Fish size={24}/></div><span className="tank-status">YOUR TANK</span><h3>{t.name}</h3><p>{t.fishCount} {t.fishCount===1?'fish':'fish'}{t.volume?` · ${t.volume} L`:''}</p><div className="tank-meta">{t.temperature?`Water temperature ${t.temperature}°C`:'Temperature not added'}</div><Link to="/app/upload">Upload a video <span>→</span></Link></article>)}</div>}<div className="portal-section-title section-title-spaced"><div><span className="eyebrow">RECENT ACTIVITY</span><h2>Recent uploads</h2></div><Link to="/app/analysis" className="text-link">View all <ArrowLeft className="rotate-180" size={15}/></Link></div>{uploads.length===0?<div className="list-empty"><FileVideo size={20}/><span>No videos uploaded yet.</span><Link to="/app/upload">Upload your first clip</Link></div>:<div className="recent-list">{uploads.slice(0,4).map(u=><div className="recent-row" key={u.id}><FileVideo/><div><strong>{u.filename}</strong><small>{new Date(u.createdAt).toLocaleString()}</small></div><span className="status-chip">Received in preview</span></div>)}</div>}</div>;
+  return <div className="portal-content"><div className="portal-welcome-panel"><div className="portal-welcome"><div><span className="eyebrow">YOUR AQUARIUM SPACE</span><h1>A little more <em>understanding.</em></h1><p>Keep your tanks, video observations and care notes together.</p></div></div></div><div className="portal-section-title"><div><span className="eyebrow">OVERVIEW</span><h2>Your tanks</h2></div><button className="button button-primary button-small" onClick={onCreate}><Plus size={16}/> Create tank</button></div>{tanks.length===0 ? <div className="empty-state"><div className="empty-art"><Fish size={48}/></div><h3>Your first tank starts here.</h3><p>Create a tank to organise your fish and link future video uploads to it.</p><button className="button button-primary" onClick={onCreate}>Create your first tank <ArrowLeft className="rotate-180" size={16}/></button></div> : <div className="tank-grid">{tanks.map(t=><article className="tank-card" key={t.id}><div className="tank-card-icon"><Fish size={24}/></div><span className="tank-status">YOUR TANK</span><h3>{t.name}</h3><p>{t.fishCount} {t.fishCount===1?'fish':'fish'}{t.volume?` · ${t.volume} L`:''}</p><div className="tank-meta">{t.temperature?`Water temperature ${t.temperature}°C`:'Temperature not added'}</div><Link to="/app/upload">Upload a video <span>→</span></Link></article>)}</div>}<div className="portal-section-title section-title-spaced"><div><span className="eyebrow">RECENT ACTIVITY</span><h2>Recent uploads</h2></div><Link to="/app/analysis" className="text-link">View all <ArrowLeft className="rotate-180" size={15}/></Link></div>{uploads.length===0?<div className="list-empty"><FileVideo size={20}/><span>No videos uploaded yet.</span><Link to="/app/upload">Upload your first clip</Link></div>:<div className="recent-list">{uploads.slice(0,4).map(u=><div className="recent-row" key={u.id}><FileVideo/><div><strong>{u.filename}</strong><small>{new Date(u.createdAt).toLocaleString()}</small></div><span className="status-chip">Received in preview</span></div>)}</div>}</div>;
 }
 
 function CreateTank({ onSaved }: { onSaved: (tank: Tank)=>void }) {
@@ -80,6 +81,54 @@ function Upload({ tanks, onSaved }: { tanks: Tank[]; onSaved:(upload:UploadDraft
 
 function SimplePage({title,eyebrow,description,icon:Icon,children}:{title:string;eyebrow:string;description:string;icon:typeof Activity;children?:ReactNode}){return <div className="portal-content"><div className="portal-section-title"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div></div>{children||<div className="empty-state compact-empty"><div className="empty-art"><Icon size={42}/></div><h3>Nothing here yet.</h3><p>Once you upload and analyse real videos, your {title.toLowerCase()} will appear here.</p><Link className="button button-primary" to="/app/upload">Upload a video <ArrowLeft className="rotate-180" size={16}/></Link></div>}</div>}
 
+
+function StoragePage() {
+  return (
+    <div className="portal-content">
+      <div className="portal-section-title">
+        <div>
+          <span className="eyebrow">YOUR VIDEO LIBRARY</span>
+          <h1>Storage</h1>
+          <p>Keep uploaded clips and saved observations together.</p>
+        </div>
+      </div>
+
+      <section className="storage-folder-card">
+        <div className="storage-folder-copy">
+          <span className="eyebrow">SUNDU LIBRARY</span>
+          <h2>Your videos,<br /><em>neatly kept.</em></h2>
+          <p>
+            Open the folder to explore how Sundu will organise your original clips,
+            analysis results and care notes.
+          </p>
+          <span className="storage-preview-note">Interactive preview · Storage controls are not connected yet</span>
+        </div>
+        <div className="storage-folder-stage">
+          <Folder
+            label="My storage"
+            items={[
+              { title: 'Original clips', description: 'Uploaded fish videos' },
+              { title: 'Analysis results', description: 'Saved observations' },
+              { title: 'Care notes', description: 'Tank history and notes' }
+            ]}
+            color="#0F3774"
+            paperColor="#EAF2FB"
+            variant="solid"
+            theme="light"
+            size={0.9}
+            openOn="click"
+            layout="spread"
+            draggable={false}
+            tilt={0.12}
+            bounce={0.22}
+            intro
+          />
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export default function AppPortal() {
   const [drawer,setDrawer]=useState(false);const [tanks,setTanks]=useState<Tank[]>([]);const [uploads,setUploads]=useState<UploadDraft[]>([]);const navigate=useNavigate();const location=useLocation();const user=usePreviewUser();const active=location.pathname==='/app'?'/app/overview':location.pathname;
   useEffect(()=>{mockApi.listTanks().then(setTanks);mockApi.listUploads().then(setUploads);},[]);
@@ -95,6 +144,6 @@ function RoutesContent({tanks,uploads,setTanks,setUploads,navigate}:{tanks:Tank[
   if(path==='/app/analysis')return <SimplePage title="Analysis" eyebrow="VIDEO RESULTS" description="Review processing sessions and annotated videos." icon={Activity}>{uploads.length?<div className="recent-list">{uploads.map(u=><div className="recent-row" key={u.id}><FileVideo/><div><strong>{u.filename}</strong><small>Upload received · Preview only · {u.view} view{u.fishName ? ` · ${u.fishName}` : ''}{u.seenBefore ? ' · Previously analysed' : ''}</small></div><span className="status-chip">Not analysed</span></div>)}</div>:undefined}</SimplePage>;
   if(path==='/app/detection')return <SimplePage title="Detection" eyebrow="OBSERVED EVENTS" description="Review possible stress indicators across your fish and uploaded clips." icon={ChartNoAxesCombined}/>;
   if(path==='/app/notifications')return <SimplePage title="Notifications" eyebrow="UPDATES & ALERTS" description="Important observations and application updates will be collected here." icon={Bell}/>;
-  if(path==='/app/storage')return <SimplePage title="Storage" eyebrow="YOUR VIDEO LIBRARY" description="Manage uploaded clips and generated analysis files." icon={HardDrive}/>;
+  if(path==='/app/storage')return <StoragePage/>;
   return <SimplePage title="Page not found" eyebrow="MY SPACE" description="This destination is not available." icon={CircleHelp}/>;
 }

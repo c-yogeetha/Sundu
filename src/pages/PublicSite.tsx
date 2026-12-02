@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import Brand from '../components/Brand';
 import Waves from '../components/Waves';
 import GlassIcons from '../components/reactbits/GlassIcons';
+import ScrollStack, { ScrollStackItem } from '../components/reactbits/ScrollStack';
 
 
 const navItems = [
@@ -95,12 +96,12 @@ function Header() {
               {item.label}
             </a>
           ))}
-          <Link to="/app/login" className="nav-try">
+          <Link to="/app/login" target="_blank" rel="noopener noreferrer" className="nav-try">
             Try it out <ArrowUpRight />
           </Link>
         </nav>
         <div className="nav-actions">
-          <Link to="/app/login" className="nav-signin">Sign in</Link>
+          <Link to="/app/login" target="_blank" rel="noopener noreferrer" className="nav-signin">Sign in</Link>
           <button
             className="mobile-menu"
             aria-label={open ? 'Close menu' : 'Open menu'}
@@ -155,7 +156,7 @@ function Hero() {
             Fish cannot tell us when something feels wrong. Sundu helps you notice the little changes in their behaviour, one video at a time.
           </p>
           <div className="hero-buttons">
-            <Link className="button button-primary" to="/app/login">
+            <Link className="button button-primary" to="/app/login" target="_blank" rel="noopener noreferrer">
               Try it out <ArrowRight size={17} />
             </Link>
             <a className="button button-glass" href="#solution">
@@ -246,7 +247,7 @@ function Solution() {
 
       <div className="solution-cta">
         <span>Curious what your video could tell you?</span>
-        <Link to="/app/login" className="text-link">
+        <Link to="/app/login" target="_blank" rel="noopener noreferrer" className="text-link">
           Try Sundu <ArrowRight size={16} />
         </Link>
       </div>
@@ -273,10 +274,10 @@ function FeatureArtwork({ visual, Icon }: { visual: string; Icon: typeof Fish })
   );
 }
 
-function FeatureCard({ feature }: { feature: (typeof features)[number] }) {
+function FeatureCard({ feature, className = '' }: { feature: (typeof features)[number]; className?: string }) {
   const Icon = feature.icon;
   return (
-    <div className="feature-card-inner">
+    <div className={className ? "feature-card-inner " + className : "feature-card-inner"}>
       <div className="feature-visual">
         <span className="feature-index">{feature.number}</span>
         <FeatureArtwork visual={feature.visual} Icon={Icon} />
@@ -304,7 +305,43 @@ function Features() {
         </p>
       </div>
 
-      <div className="feature-grid">
+      <div className="feature-stack-desktop">
+        <ScrollStack
+          className="feature-scroll"
+          itemDistance={214}
+          itemStackDistance={22}
+          stackPosition={116}
+          itemScale={0.035}
+          baseScale={0.96}
+          dimAmount={0.14}
+          blurAmount={0}
+          tiltAmount={0}
+          rotationAmount={0}
+          holdDistance={190}
+          smoothScroll
+          useWindowScroll
+        >
+          {features.map(feature => (
+            <ScrollStackItem
+              key={feature.number}
+              itemClassName="feature-stack-item"
+              style={{
+                height: '350px',
+                padding: 0,
+                background: '#FFFFFF',
+                color: '#0F3774',
+                border: '1px solid #D8E5F1',
+                borderRadius: '26px',
+                boxShadow: '0 18px 44px rgba(15, 55, 116, 0.12)'
+              }}
+            >
+              <FeatureCard feature={feature} className="feature-stack-card-content" />
+            </ScrollStackItem>
+          ))}
+        </ScrollStack>
+      </div>
+
+      <div className="feature-grid feature-grid-mobile">
         {features.map((feature, index) => (
           <motion.article
             className="feature-card"
@@ -391,9 +428,9 @@ function About() {
               dispersion={0.1}
               frost={0.38}
               shine={0.34}
-              tint="#50D6EC"
+              tint="#0F3774"
               tintOpacity={0.24}
-              iconColor="#0B2A4A"
+              iconColor="#0F3774"
               plate="tilt"
               tilt={5}
               spread={0.14}
@@ -421,7 +458,7 @@ function Footer() {
       <div className="footer-main">
         <Brand light />
         <p>Notice the little things.<br />Care a little better.</p>
-        <Link className="footer-cta" to="/app/login">
+        <Link className="footer-cta" to="/app/login" target="_blank" rel="noopener noreferrer">
           Step inside <ArrowRight size={16} />
         </Link>
       </div>
