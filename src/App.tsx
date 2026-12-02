@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { FishMark } from './components/Brand';
+import BlobCursorOverlay from './components/BlobCursorOverlay';
 import Waves from './components/Waves';
 import PublicSite from './pages/PublicSite';
 import AppPortal, { AuthPage } from './pages/AppPortal';
@@ -58,6 +59,7 @@ function RouteWaveLoader() {
 export default function App() {
   return (
     <>
+      <BlobCursorOverlay />
       <Routes>
         <Route path="/" element={<PublicSite />} />
         <Route path="/app/login" element={<AuthPage mode="login" />} />

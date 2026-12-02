@@ -10,6 +10,10 @@ import Brand from '../components/Brand';
 import Waves from '../components/Waves';
 import GlassIcons from '../components/reactbits/GlassIcons';
 import ScrollStack, { ScrollStackItem } from '../components/reactbits/ScrollStack';
+import Folder from '../components/reactbits/Folder';
+import Dither from '../components/reactbits/Dither';
+import LiquidEther from '../components/reactbits/LiquidEther';
+import SpotlightCard from '../components/reactbits/SpotlightCard';
 
 
 const navItems = [
@@ -258,8 +262,8 @@ function Solution() {
 function FeatureArtwork({ visual, Icon }: { visual: string; Icon: typeof Fish }) {
   return (
     <div className={`feature-art feature-art-${visual}`}>
-      <div className="feature-art-orbit" />
-      <div className="feature-art-icon"><Icon size={34} strokeWidth={1.55} /></div>
+      {visual !== 'storage' && <div className="feature-art-orbit" />}
+      {visual !== 'storage' && <div className="feature-art-icon"><Icon size={34} strokeWidth={1.55} /></div>}
       {visual === 'scan' && <div className="scan-squares" aria-hidden="true"><i /><i /><i /><i /></div>}
       {visual === 'track' && <div className="track-path" aria-hidden="true"><i /><i /><i /></div>}
       {visual === 'pulse' && (
@@ -269,7 +273,29 @@ function FeatureArtwork({ visual, Icon }: { visual: string; Icon: typeof Fish })
       )}
       {visual === 'alert' && <div className="alert-chip"><span /> Observation noted</div>}
       {visual === 'history' && <div className="history-bars" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>}
-      {visual === 'storage' && <div className="storage-stack" aria-hidden="true"><i /><i /><i /></div>}
+      {visual === 'storage' && (
+        <div className="feature-folder-animation">
+          <Folder
+            label="Smart storage"
+            items={[
+              { title: 'Original clips', description: 'Uploaded videos' },
+              { title: 'Analysis results', description: 'Saved observations' },
+              { title: 'Care notes', description: 'Tank history' }
+            ]}
+            color="#0F3774"
+            paperColor="#EAF2FB"
+            variant="solid"
+            theme="light"
+            size={0.62}
+            openOn="click"
+            layout="spread"
+            draggable={false}
+            tilt={0.1}
+            bounce={0.2}
+            intro
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -297,6 +323,28 @@ function Features() {
   const reduce = useReducedMotion();
   return (
     <section className="section features-section" id="features">
+      <Dither
+        className="features-dither"
+        waveSpeed={0.035}
+        waveFrequency={2.2}
+        waveAmplitude={0.16}
+        waveColor="#75A9D8"
+        backgroundColor="transparent"
+        colorNum={3}
+        pixelSize={3}
+        enableMouseInteraction
+        mouseRadius={0.48}
+        ditherMode="bayer4"
+        scale={1.4}
+        contrast={0.82}
+        brightness={0}
+        mouseEffect="ripple"
+        mouseStrength={0.42}
+        trail={0.62}
+        clickRipple
+        intro
+        dpr={1.2}
+      />
       <div className="section-heading section-heading-center">
         <span className="eyebrow">What Sundu brings together</span>
         <h2>Thoughtful tools.<br /><em>Gentler care.</em></h2>
@@ -313,7 +361,7 @@ function Features() {
           stackPosition={116}
           itemScale={0.035}
           baseScale={0.96}
-          dimAmount={0.14}
+          dimAmount={0}
           blurAmount={0}
           tiltAmount={0}
           rotationAmount={0}
@@ -384,7 +432,39 @@ function About() {
 
   return (
     <section className="section about-section" id="about">
-      <div className="about-card-spotlight">
+      <div className="about-liquid-backdrop" aria-hidden="true">
+        <LiquidEther
+          colors={['#0F3774', '#2E78BD', '#8CCDE8']}
+          intensity={0.34}
+          mouseForce={7}
+          cursorSize={105}
+          persistence={0.92}
+          viscosity={0.08}
+          resolution={0.24}
+          bounceEdges
+          clickBurst={false}
+          autoDemo
+          autoSpeed={0.2}
+          autoIntensity={0.42}
+          autoResumeDelay={900}
+          intro
+          backgroundColor="transparent"
+          maxDevicePixelRatio={1.2}
+        />
+      </div>
+      <SpotlightCard
+        className="about-card-spotlight"
+        theme="light"
+        spotlightColor="#0F3774"
+        intensity={0.14}
+        spotlightSize={270}
+        softness={0.88}
+        borderGlow={0.26}
+        proximity={110}
+        smoothing={0.24}
+        flare
+        grain={0.025}
+      >
         <div className="about-card-content">
           <div className="about-photo-column">
             <figure className="about-photo-frame">
@@ -442,7 +522,7 @@ function About() {
             <span className="about-signature">— C. Yogeetha</span>
           </div>
         </div>
-      </div>
+      </SpotlightCard>
 
       <div className="about-bottom">
         <span>For the little lives that make a big difference.</span>
