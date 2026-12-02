@@ -1,13 +1,8 @@
-# Sundu media assets
+# Sundu landing-page media
 
-Place the two optimized assets from the supplied `sundu-media-assets.zip` here:
+- Sundu_whale_hero.mp4 — muted, 30-second 1280×720 H.264 loop for the Home hero background.
+- whale-hero-poster.webp — optimised still poster for the whale hero and reduced-motion fallback.
+- goldfish-story.webp — goldfish image used in the Our Solution story section.
+- yogeetha-portrait.webp — creator portrait used in the About section.
 
-- `yogeetha-portrait.webp` — creator portrait used in the About section.
-- `aquarium-loop.mp4` — muted 640×360 H.264 aquarium clip used as a continuously looping visual.
-
-The public page references these exact paths:
-
-- `/media/yogeetha-portrait.webp`
-- `/media/aquarium-loop.mp4`
-
-Keep the filenames unchanged. The video element uses autoplay, muted, loop, playsInline and preload, and attempts to resume playback when the page becomes active again.
+The video is decorative background media. It is muted, loops inline and has a dark overlay behind the hero copy so the text remains readable. The goldfish image remains the fish-story visual because Sundu is goldfish-first.
