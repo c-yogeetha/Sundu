@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowDown, ArrowRight, Bell, ChartNoAxesCombined, Fish, Heart,
@@ -8,13 +8,8 @@ import {
 import { Link } from 'react-router-dom';
 import Brand from '../components/Brand';
 import Waves from '../components/Waves';
-import Folder from '../components/reactbits/Folder';
 import GlassIcons from '../components/reactbits/GlassIcons';
-import ScrollStack, { ScrollStackItem } from '../components/reactbits/ScrollStack';
-import SpotlightCard from '../components/reactbits/SpotlightCard';
-import GlassSurface from '../components/reactbits/GlassSurface';
 
-const BlobCursor = lazy(() => import('../components/reactbits/BlobCursor'));
 
 const navItems = [
   { label: 'Home', href: '#home' },
@@ -91,23 +86,7 @@ function Header() {
 
   return (
     <header className={`site-header ${scrolled ? 'site-header-scrolled' : ''}`}>
-      <GlassSurface
-        className="nav-glass-surface"
-        width="100%"
-        height="auto"
-        borderRadius={24}
-        borderWidth={0.12}
-        brightness={96}
-        opacity={0.88}
-        blur={18}
-        displace={0}
-        backgroundOpacity={0.18}
-        saturation={1.16}
-        distortionScale={0}
-        redOffset={0}
-            greenOffset={0}
-            blueOffset={0}
-          >
+      <div className="nav-glass-surface">
       <div className="nav-shell">
         <Brand />
         <nav className={`desktop-nav ${open ? 'nav-open' : ''}`} aria-label="Main navigation">
@@ -132,27 +111,13 @@ function Header() {
           </button>
         </div>
       </div>
-      </GlassSurface>
+      </div>
     </header>
   );
 }
 
 function Hero() {
   const reduce = useReducedMotion();
-  const [cursorEnabled, setCursorEnabled] = useState(false);
-
-  useEffect(() => {
-    const finePointer = window.matchMedia('(pointer: fine)');
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setCursorEnabled(finePointer.matches && !reducedMotion.matches);
-    update();
-    finePointer.addEventListener?.('change', update);
-    reducedMotion.addEventListener?.('change', update);
-    return () => {
-      finePointer.removeEventListener?.('change', update);
-      reducedMotion.removeEventListener?.('change', update);
-    };
-  }, []);
 
   return (
     <section className="hero hero-video" id="home">
@@ -174,28 +139,6 @@ function Hero() {
         <div className="hero-video-vignette" />
       </div>
 
-      {cursorEnabled && (
-        <Suspense fallback={null}>
-          <BlobCursor
-            material="pearl"
-            color="#50D6EC"
-            size={88}
-            morph={0.24}
-            morphSpeed={0.28}
-            depth={0.34}
-            trail={7}
-            lag={0.72}
-            goo={0.58}
-            stretch={0.24}
-            wobble={0.25}
-            splash={false}
-            shadow={false}
-            blend="screen"
-            hideCursor={false}
-            className="hero-blob-cursor"
-          />
-        </Suspense>
-      )}
 
       <div className="hero-inner hero-inner-video">
         <motion.div
@@ -211,23 +154,6 @@ function Hero() {
           <p className="hero-lede hero-lede-light">
             Fish cannot tell us when something feels wrong. Sundu helps you notice the little changes in their behaviour, one video at a time.
           </p>
-          <GlassSurface
-            className="hero-actions-glass"
-            width="fit-content"
-            height="auto"
-            borderRadius={18}
-            borderWidth={0.12}
-            brightness={96}
-            opacity={0.9}
-            blur={15}
-            displace={0}
-            backgroundOpacity={0.14}
-            saturation={1.18}
-            distortionScale={0}
-            redOffset={0}
-            greenOffset={0}
-            blueOffset={0}
-          >
           <div className="hero-buttons">
             <Link className="button button-primary" to="/app/login">
               Try it out <ArrowRight size={17} />
@@ -236,7 +162,6 @@ function Hero() {
               Discover Sundu <ArrowDown size={16} />
             </a>
           </div>
-          </GlassSurface>
           <div className="hero-note hero-note-light">
             <Heart size={15} /> Made with care for the ones who cannot ask for it.
           </div>
@@ -330,29 +255,6 @@ function Solution() {
 }
 
 function FeatureArtwork({ visual, Icon }: { visual: string; Icon: typeof Fish }) {
-  if (visual === 'storage') {
-    return (
-      <div className="feature-folder-stage">
-        <Folder
-          label="Video library"
-          items={[
-            { title: 'Original clips', description: 'Uploaded footage' },
-            { title: 'Analysis', description: 'Observed behaviour' },
-            { title: 'History', description: 'Saved results' }
-          ]}
-          color="#0D72CD"
-          paperColor="#EAF5FF"
-          variant="solid"
-          theme="light"
-          size={0.82}
-          draggable={false}
-          tilt={0.18}
-          bounce={0.28}
-        />
-      </div>
-    );
-  }
-
   return (
     <div className={`feature-art feature-art-${visual}`}>
       <div className="feature-art-orbit" />
@@ -366,6 +268,7 @@ function FeatureArtwork({ visual, Icon }: { visual: string; Icon: typeof Fish })
       )}
       {visual === 'alert' && <div className="alert-chip"><span /> Observation noted</div>}
       {visual === 'history' && <div className="history-bars" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>}
+      {visual === 'storage' && <div className="storage-stack" aria-hidden="true"><i /><i /><i /></div>}
     </div>
   );
 }
@@ -393,8 +296,6 @@ function Features() {
   const reduce = useReducedMotion();
   return (
     <section className="section features-section" id="features">
-      <div className="features-glow features-glow-one" aria-hidden="true" />
-      <div className="features-glow features-glow-two" aria-hidden="true" />
       <div className="section-heading section-heading-center">
         <span className="eyebrow">What Sundu brings together</span>
         <h2>Thoughtful tools.<br /><em>Gentler care.</em></h2>
@@ -403,62 +304,16 @@ function Features() {
         </p>
       </div>
 
-      <div className="feature-stack-desktop">
-        <ScrollStack
-          className="feature-scroll"
-          itemDistance={232}
-          itemStackDistance={24}
-          stackPosition={108}
-          itemScale={0.035}
-          baseScale={0.96}
-          dimAmount={0.24}
-          blurAmount={0}
-          tiltAmount={0}
-          rotationAmount={0}
-          holdDistance={190}
-          smoothScroll
-          useWindowScroll
-        >
-          {features.map(feature => (
-            <ScrollStackItem
-              key={feature.number}
-              itemClassName="feature-stack-item"
-              style={{ height: '360px', background: 'transparent', borderRadius: '28px', boxShadow: 'none' }}
-            >
-              <GlassSurface
-                className="feature-glass-surface"
-                width="100%"
-                height="100%"
-                borderRadius={28}
-                borderWidth={0.1}
-                brightness={97}
-                opacity={0.88}
-                blur={16}
-                displace={0}
-                backgroundOpacity={0.3}
-                saturation={1.14}
-                distortionScale={0}
-                redOffset={0}
-                greenOffset={0}
-                blueOffset={0}
-              >
-                <FeatureCard feature={feature} />
-              </GlassSurface>
-            </ScrollStackItem>
-          ))}
-        </ScrollStack>
-      </div>
-
-      <div className="feature-stack-mobile">
+      <div className="feature-grid">
         {features.map((feature, index) => (
           <motion.article
-            className="feature-mobile-card"
+            className="feature-card"
             key={feature.number}
-            initial={reduce ? false : { opacity: 0, y: 24 }}
+            initial={reduce ? false : { opacity: 0, y: 22 }}
             whileInView={reduce ? undefined : { opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.16 }}
-            whileHover={reduce ? undefined : { y: -4 }}
-            transition={reduce ? { duration: 0 } : { duration: 0.48, delay: index * 0.045 }}
+            viewport={{ once: true, amount: 0.18 }}
+            whileHover={reduce ? undefined : { y: -5 }}
+            transition={reduce ? { duration: 0 } : { duration: 0.46, delay: (index % 2) * 0.07, ease: [0.22, 1, 0.36, 1] }}
           >
             <FeatureCard feature={feature} />
           </motion.article>
@@ -492,19 +347,7 @@ function About() {
 
   return (
     <section className="section about-section" id="about">
-      <SpotlightCard
-        className="about-card-spotlight"
-        theme="light"
-        spotlightColor="#50D6EC"
-        intensity={0.24}
-        spotlightSize={300}
-        softness={0.82}
-        borderGlow={0.3}
-        proximity={100}
-        ambient={false}
-        flare={false}
-        grain={0}
-      >
+      <div className="about-card-spotlight">
         <div className="about-card-content">
           <div className="about-photo-column">
             <figure className="about-photo-frame">
@@ -562,7 +405,7 @@ function About() {
             <span className="about-signature">— C. Yogeetha</span>
           </div>
         </div>
-      </SpotlightCard>
+      </div>
 
       <div className="about-bottom">
         <span>For the little lives that make a big difference.</span>
