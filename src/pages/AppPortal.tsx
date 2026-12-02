@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Activity, ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronDown, CircleHelp, FileVideo, Fish, HardDrive, LayoutDashboard, LogOut, Menu, Plus, ShieldCheck, UploadCloud, X } from 'lucide-react';
 import Brand from '../components/Brand';
-import Folder from '../components/reactbits/Folder';
+const Folder = lazy(() => import('../components/reactbits/Folder'));
 import { mockApi, type Tank, type UploadDraft } from '../lib/mockApi';
 
 const nav = [
@@ -104,7 +104,8 @@ function StoragePage() {
           <span className="storage-preview-note">Interactive preview · Storage controls are not connected yet</span>
         </div>
         <div className="storage-folder-stage">
-          <Folder
+          <Suspense fallback={<div className="storage-folder-placeholder" aria-hidden="true" />}>
+            <Folder
             label="My storage"
             items={[
               { title: 'Original clips', description: 'Uploaded fish videos' },
@@ -121,8 +122,9 @@ function StoragePage() {
             draggable={false}
             tilt={0.12}
             bounce={0.22}
-            intro
-          />
+              intro
+            />
+          </Suspense>
         </div>
       </section>
     </div>

@@ -64,6 +64,7 @@ function LiquidCursorFallback() {
 export default function BlobCursorOverlay() {
   const [enabled, setEnabled] = useState(false);
   const [webgl, setWebgl] = useState(false);
+  const [pointerStarted, setPointerStarted] = useState(false);
 
   useEffect(() => {
     const coarsePointer = window.matchMedia('(pointer: coarse)');
@@ -75,17 +76,26 @@ export default function BlobCursorOverlay() {
 
     setWebgl(supportsWebGL());
     update();
+    let startTimer = 0;
+    const startOnPointer = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return;
+      window.removeEventListener('pointermove', startOnPointer);
+      startTimer = window.setTimeout(() => setPointerStarted(true), 180);
+    };
+    window.addEventListener('pointermove', startOnPointer, { passive: true });
     coarsePointer.addEventListener('change', update);
     reducedMotion.addEventListener('change', update);
 
     return () => {
       coarsePointer.removeEventListener('change', update);
       reducedMotion.removeEventListener('change', update);
+      window.removeEventListener('pointermove', startOnPointer);
+      window.clearTimeout(startTimer);
     };
   }, []);
 
   if (!enabled) return null;
-  if (!webgl) return <LiquidCursorFallback />;
+  if (!webgl || !pointerStarted) return <LiquidCursorFallback />;
 
   return (
     <Suspense fallback={<LiquidCursorFallback />}>

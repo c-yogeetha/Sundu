@@ -283,7 +283,7 @@ const BlobCursor = ({
 
     let renderer: THREE.WebGLRenderer;
     try {
-      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, premultipliedAlpha: true });
+      renderer = new THREE.WebGLRenderer({ alpha: true, antialias: false, premultipliedAlpha: true, powerPreference: 'low-power' });
     } catch {
       return undefined;
     }
@@ -291,9 +291,9 @@ const BlobCursor = ({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = (settingsRef.current?.shadow ?? false);
     renderer.shadowMap.type = THREE.VSMShadowMap;
-    renderer.shadowMap.autoUpdate = true;
+    renderer.shadowMap.autoUpdate = (settingsRef.current?.shadow ?? false);
     const canvas = renderer.domElement;
     canvas.className = 'block w-full h-full';
     canvas.setAttribute('aria-hidden', 'true');
@@ -311,8 +311,8 @@ const BlobCursor = ({
     camera.position.set(0, 0, 2000);
 
     const key = new THREE.DirectionalLight(0xffffff, 1.4);
-    key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.castShadow = (settingsRef.current?.shadow ?? false);
+    key.shadow.mapSize.set((settingsRef.current?.shadow ?? false) ? 1024 : 256, (settingsRef.current?.shadow ?? false) ? 1024 : 256);
     key.shadow.radius = 14;
     key.shadow.blurSamples = 20;
     key.shadow.bias = -0.0004;
@@ -397,7 +397,7 @@ const BlobCursor = ({
     const applyResize = () => {
       view.width = Math.max(1, root.clientWidth);
       view.height = Math.max(1, root.clientHeight);
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.2));
       renderer.setSize(view.width, view.height, false);
       camera.left = -view.width / 2;
       camera.right = view.width / 2;

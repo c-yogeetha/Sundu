@@ -2001,3 +2001,205 @@ body{background:#0F3774;color:#fff}
     radial-gradient(ellipse at 88% 52%,rgba(80,149,207,.18),transparent 40%),
     #0F3774!important;
 }
+
+/* Header alignment and contrast: the CTA label must be visible, not an empty pill. */
+.site-header{padding-inline:20px}
+.nav-glass-surface{
+  width:min(1240px,calc(100% - 40px))!important;
+  margin:12px auto 0;
+  min-height:70px;
+  border-radius:22px;
+}
+.nav-glass-surface>div:last-child{
+  display:grid!important;
+  grid-template-columns:auto minmax(0,1fr) auto!important;
+  align-items:center!important;
+  justify-content:initial!important;
+  gap:clamp(16px,2.4vw,34px)!important;
+  min-height:68px;
+  padding:10px 22px!important;
+}
+.nav-glass-surface .brand{
+  justify-self:start;
+  align-self:center;
+  white-space:nowrap;
+}
+.nav-glass-surface .desktop-nav{
+  justify-self:center;
+  align-self:center;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:clamp(16px,2.1vw,31px);
+  width:max-content;
+  max-width:100%;
+  min-width:0;
+  white-space:nowrap;
+  font-size:13px;
+  line-height:1.2;
+}
+.nav-glass-surface .desktop-nav>a:not(.nav-try){
+  display:inline-flex;
+  align-items:center;
+  min-height:38px;
+  white-space:nowrap;
+}
+.nav-glass-surface .nav-try{
+  display:inline-flex!important;
+  flex:0 0 auto!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:9px;
+  min-width:112px;
+  min-height:42px;
+  padding:11px 17px!important;
+  border:1px solid rgba(255,255,255,.18)!important;
+  border-radius:999px!important;
+  background:#0F3774!important;
+  color:#FFFFFF!important;
+  -webkit-text-fill-color:#FFFFFF!important;
+  font-size:12px!important;
+  font-weight:750!important;
+  line-height:1!important;
+  letter-spacing:.1px;
+  white-space:nowrap!important;
+  box-shadow:0 7px 18px rgba(15,55,116,.18);
+  transition:background .2s ease,transform .2s ease,box-shadow .2s ease;
+}
+.nav-glass-surface .nav-try:hover{
+  background:#164989!important;
+  color:#fff!important;
+  -webkit-text-fill-color:#fff!important;
+  transform:translateY(-1px);
+  box-shadow:0 10px 22px rgba(15,55,116,.24);
+}
+.nav-glass-surface .nav-try svg{
+  display:block;flex:0 0 auto;color:#fff!important;width:15px;height:15px;
+}
+.nav-glass-surface .nav-actions{
+  justify-self:end;
+  align-self:center;
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:12px;
+  min-width:max-content;
+}
+.nav-glass-surface .nav-signin{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:38px;
+  padding:0 4px;
+  color:#0F3774!important;
+  font-size:13px;
+  font-weight:750;
+  white-space:nowrap;
+}
+.nav-glass-surface .nav-signin:hover{color:#28629C!important}
+.site-header .mobile-menu{
+  color:#0F3774!important;
+  border-radius:10px;
+}
+.site-header .mobile-menu:focus-visible,
+.nav-glass-surface a:focus-visible{
+  outline:3px solid #83CDE8;
+  outline-offset:3px;
+}
+.hero-copy-video h1{
+  margin-top:0!important;
+}
+@media(max-width:1000px) and (min-width:761px){
+  .nav-glass-surface>div:last-child{
+    gap:14px!important;padding-inline:16px!important;
+  }
+  .nav-glass-surface .desktop-nav{gap:clamp(12px,1.5vw,18px);font-size:12px}
+  .nav-glass-surface .nav-try{min-width:98px;padding-inline:13px!important}
+}
+@media(max-width:760px){
+  .site-header{padding-inline:12px}
+  .nav-glass-surface{
+    width:calc(100% - 4px)!important;
+    margin:8px auto 0;
+    min-height:58px;
+    border-radius:18px;
+  }
+  .nav-glass-surface>div:last-child{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr) auto!important;
+    min-height:58px;
+    gap:12px!important;
+    padding:8px 12px!important;
+  }
+  .nav-glass-surface .brand{grid-column:1;grid-row:1;font-size:22px}
+  .nav-glass-surface .nav-actions{grid-column:2;grid-row:1}
+  .nav-glass-surface .nav-signin{min-height:34px;font-size:12px}
+  .nav-glass-surface .mobile-menu{display:grid;place-items:center}
+  .nav-glass-surface .desktop-nav{
+    display:none;
+    position:absolute;
+    top:calc(100% + 9px);
+    left:0;right:0;
+    width:100%;max-width:100%;
+    grid-column:1/-1;
+    flex-direction:column;
+    align-items:stretch;
+    justify-content:flex-start;
+    gap:4px;
+    padding:12px;
+    border:1px solid #D8E4EF;
+    border-radius:17px;
+    background:rgba(255,255,255,.98);
+    box-shadow:0 16px 36px rgba(2,20,52,.2);
+    white-space:normal;
+    -webkit-backdrop-filter:blur(16px);
+    backdrop-filter:blur(16px);
+  }
+  .nav-glass-surface .desktop-nav.nav-open{display:flex!important}
+  .nav-glass-surface .desktop-nav>a:not(.nav-try){padding:12px 13px;min-height:42px}
+  .nav-glass-surface .nav-try{width:100%;margin-top:3px}
+}
+
+/* Heavy decorative WebGL effects are mounted only near their section. */
+.features-dither-mount{
+  position:absolute!important;inset:0;z-index:0;
+  width:100%;height:100%;overflow:hidden;
+  pointer-events:none;
+}
+.features-dither-mount .features-dither{
+  position:absolute!important;inset:0;width:100%;height:100%;
+  opacity:.15;pointer-events:none;overflow:hidden;
+}
+.features-dither-mount .dither-canvas{pointer-events:none}
+.about-liquid-backdrop{
+  position:absolute!important;inset:0;z-index:0;
+  width:100%;height:100%;overflow:hidden;pointer-events:none;
+  opacity:.34;mix-blend-mode:screen;
+}
+.about-liquid-backdrop .liquid-ether{position:absolute;inset:0;width:100%;height:100%}
+.about-liquid-backdrop .liquid-ether__canvas{pointer-events:none}
+.feature-folder-placeholder,.storage-folder-placeholder{
+  width:110px;height:90px;border-radius:18px;
+  background:linear-gradient(145deg,#EAF2FB,#D5E6F5);
+  opacity:.75;
+}
+.feature-folder-placeholder{margin:auto}
+.feature-folder-animation{isolation:isolate}
+.feature-folder-animation .group\/folder{will-change:transform}
+.storage-folder-stage .group\/folder{will-change:transform}
+@media(max-width:760px){
+  .features-dither-mount .features-dither{opacity:.1}
+  .about-liquid-backdrop{opacity:.24}
+}
+.feature-folder-load{display:grid;place-items:center;width:100%;height:100%;min-height:130px}
+/* Keep the Dither and liquid backgrounds interactive in the empty space between cards. */
+.features-dither-mount,.features-dither-mount .features-dither{pointer-events:auto}
+.about-liquid-backdrop{pointer-events:auto}
+/* Group primary app entry with Sign in; keep its counterpart inside the mobile dropdown. */
+.nav-glass-surface .nav-actions{gap:16px}
+.nav-glass-surface .nav-actions .nav-try{min-width:112px}
+.nav-glass-surface .desktop-nav .mobile-nav-try{display:none!important}
+@media(max-width:760px){
+  .nav-glass-surface .nav-actions .nav-try{display:none!important}
+  .nav-glass-surface .desktop-nav .mobile-nav-try{display:inline-flex!important;width:100%;margin-top:4px}
+}

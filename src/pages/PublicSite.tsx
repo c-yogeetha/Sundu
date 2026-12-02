@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowDown, ArrowRight, Bell, ChartNoAxesCombined, Fish, Heart,
@@ -10,10 +11,52 @@ import Brand from '../components/Brand';
 import Waves from '../components/Waves';
 import GlassIcons from '../components/reactbits/GlassIcons';
 import ScrollStack, { ScrollStackItem } from '../components/reactbits/ScrollStack';
-import Folder from '../components/reactbits/Folder';
-import Dither from '../components/reactbits/Dither';
-import LiquidEther from '../components/reactbits/LiquidEther';
 import SpotlightCard from '../components/reactbits/SpotlightCard';
+
+const Folder = lazy(() => import('../components/reactbits/Folder'));
+const Dither = lazy(() => import('../components/reactbits/Dither'));
+const LiquidEther = lazy(() => import('../components/reactbits/LiquidEther'));
+
+function DeferredMount({
+  className,
+  children,
+  rootMargin = '520px 0px',
+  decorative = false
+}: {
+  className: string;
+  children: ReactNode;
+  rootMargin?: string;
+  decorative?: boolean;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+
+    if (!('IntersectionObserver' in window)) {
+      setReady(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setReady(true);
+        observer.disconnect();
+      }
+    }, { rootMargin });
+
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [rootMargin]);
+
+  return (
+    <div ref={hostRef} className={className} aria-hidden={decorative || undefined}>
+      {ready ? children : null}
+    </div>
+  );
+}
 
 
 const navItems = [
@@ -100,11 +143,14 @@ function Header() {
               {item.label}
             </a>
           ))}
-          <Link to="/app/login" target="_blank" rel="noopener noreferrer" className="nav-try">
+          <Link to="/app/login" target="_blank" rel="noopener noreferrer" className="nav-try mobile-nav-try">
             Try it out <ArrowUpRight />
           </Link>
         </nav>
         <div className="nav-actions">
+          <Link to="/app/login" target="_blank" rel="noopener noreferrer" className="nav-try">
+            Try it out <ArrowUpRight />
+          </Link>
           <Link to="/app/login" target="_blank" rel="noopener noreferrer" className="nav-signin">Sign in</Link>
           <button
             className="mobile-menu"
@@ -123,23 +169,47 @@ function Header() {
 
 function Hero() {
   const reduce = useReducedMotion();
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || reduce) return;
+
+    let timer: number | undefined;
+    const schedulePlayback = () => {
+      if (document.visibilityState !== 'visible' || timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        if (document.visibilityState !== 'visible') return;
+        video.src = '/media/Sundu_whale_hero.mp4';
+        video.load();
+        void video.play().catch(() => undefined);
+      }, 650);
+    };
+
+    schedulePlayback();
+    document.addEventListener('visibilitychange', schedulePlayback);
+    return () => {
+      document.removeEventListener('visibilitychange', schedulePlayback);
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [reduce]);
 
   return (
     <section className="hero hero-video" id="home">
       <div className="hero-video-background" aria-hidden="true">
         <video
+          ref={videoRef}
           className="hero-background-video"
           autoPlay
           muted
           loop
           playsInline
-          preload="metadata"
+          preload="none"
           poster="/media/whale-hero-poster.webp"
           disablePictureInPicture
           tabIndex={-1}
-        >
-          <source src="/media/Sundu_whale_hero.mp4" type="video/mp4" />
-        </video>
+        />
         <div className="hero-video-overlay" />
         <div className="hero-video-vignette" />
       </div>
@@ -152,9 +222,6 @@ function Hero() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.72 }}
         >
-          <span className="eyebrow eyebrow-light">
-            <span className="eyebrow-dot" /> GOLDFISH-FIRST · VIDEO-BASED OBSERVATION
-          </span>
           <h1>Every little<br /><em>movement</em> matters.</h1>
           <p className="hero-lede hero-lede-light">
             Fish cannot tell us when something feels wrong. Sundu helps you notice the little changes in their behaviour, one video at a time.
@@ -275,25 +342,29 @@ function FeatureArtwork({ visual, Icon }: { visual: string; Icon: typeof Fish })
       {visual === 'history' && <div className="history-bars" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>}
       {visual === 'storage' && (
         <div className="feature-folder-animation">
-          <Folder
-            label="Smart storage"
-            items={[
-              { title: 'Original clips', description: 'Uploaded videos' },
-              { title: 'Analysis results', description: 'Saved observations' },
-              { title: 'Care notes', description: 'Tank history' }
-            ]}
-            color="#0F3774"
-            paperColor="#EAF2FB"
-            variant="solid"
-            theme="light"
-            size={0.62}
-            openOn="click"
-            layout="spread"
-            draggable={false}
-            tilt={0.1}
-            bounce={0.2}
-            intro
-          />
+          <DeferredMount className="feature-folder-load" rootMargin="430px 0px">
+            <Suspense fallback={<div className="feature-folder-placeholder" aria-hidden="true" />}>
+              <Folder
+              label="Smart storage"
+              items={[
+                { title: 'Original clips', description: 'Uploaded videos' },
+                { title: 'Analysis results', description: 'Saved observations' },
+                { title: 'Care notes', description: 'Tank history' }
+              ]}
+              color="#0F3774"
+              paperColor="#EAF2FB"
+              variant="solid"
+              theme="light"
+              size={0.62}
+              openOn="click"
+              layout="spread"
+              draggable={false}
+              tilt={0.1}
+              bounce={0.2}
+                intro
+              />
+            </Suspense>
+          </DeferredMount>
         </div>
       )}
     </div>
@@ -321,30 +392,44 @@ function FeatureCard({ feature, className = '' }: { feature: (typeof features)[n
 
 function Features() {
   const reduce = useReducedMotion();
+  const [isMobile, setIsMobile] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 760px)');
+    const update = () => setIsMobile(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
   return (
     <section className="section features-section" id="features">
-      <Dither
-        className="features-dither"
-        waveSpeed={0.035}
-        waveFrequency={2.2}
-        waveAmplitude={0.16}
-        waveColor="#75A9D8"
-        backgroundColor="transparent"
-        colorNum={3}
-        pixelSize={3}
-        enableMouseInteraction
-        mouseRadius={0.48}
-        ditherMode="bayer4"
-        scale={1.4}
-        contrast={0.82}
-        brightness={0}
-        mouseEffect="ripple"
-        mouseStrength={0.42}
-        trail={0.62}
-        clickRipple
-        intro
-        dpr={1.2}
-      />
+      <DeferredMount className="features-dither-mount" decorative>
+        <Suspense fallback={null}>
+          <Dither
+            className="features-dither"
+            waveSpeed={0.022}
+            waveFrequency={1.9}
+            waveAmplitude={0.12}
+            waveColor="#75A9D8"
+            backgroundColor="transparent"
+            colorNum={3}
+            pixelSize={5}
+            disableAnimation
+            enableMouseInteraction
+            mouseRadius={0.42}
+            ditherMode="bayer4"
+            scale={1.15}
+            contrast={0.74}
+            brightness={0}
+            mouseEffect="ripple"
+            mouseStrength={0.34}
+            trail={0.48}
+            clickRipple
+            intro={false}
+            dpr={0.78}
+          />
+        </Suspense>
+      </DeferredMount>
       <div className="section-heading section-heading-center">
         <span className="eyebrow">What Sundu brings together</span>
         <h2>Thoughtful tools.<br /><em>Gentler care.</em></h2>
@@ -353,7 +438,7 @@ function Features() {
         </p>
       </div>
 
-      <div className="feature-stack-desktop">
+      {!isMobile && <div className="feature-stack-desktop">
         <ScrollStack
           className="feature-scroll"
           itemDistance={214}
@@ -366,7 +451,7 @@ function Features() {
           tiltAmount={0}
           rotationAmount={0}
           holdDistance={190}
-          smoothScroll
+          smoothScroll={false}
           useWindowScroll
         >
           {features.map(feature => (
@@ -387,9 +472,9 @@ function Features() {
             </ScrollStackItem>
           ))}
         </ScrollStack>
-      </div>
+      </div>}
 
-      <div className="feature-grid feature-grid-mobile">
+      {isMobile && <div className="feature-grid feature-grid-mobile">
         {features.map((feature, index) => (
           <motion.article
             className="feature-card"
@@ -403,7 +488,7 @@ function Features() {
             <FeatureCard feature={feature} />
           </motion.article>
         ))}
-      </div>
+      </div>}
 
       <p className="feature-footnote">
         <ShieldCheck size={15} /> Behaviour scores are indicators for observation, not veterinary diagnoses.
@@ -432,26 +517,28 @@ function About() {
 
   return (
     <section className="section about-section" id="about">
-      <div className="about-liquid-backdrop" aria-hidden="true">
-        <LiquidEther
-          colors={['#0F3774', '#2E78BD', '#8CCDE8']}
-          intensity={0.34}
-          mouseForce={7}
-          cursorSize={105}
-          persistence={0.92}
-          viscosity={0.08}
-          resolution={0.24}
-          bounceEdges
-          clickBurst={false}
-          autoDemo
-          autoSpeed={0.2}
-          autoIntensity={0.42}
-          autoResumeDelay={900}
-          intro
-          backgroundColor="transparent"
-          maxDevicePixelRatio={1.2}
-        />
-      </div>
+      <DeferredMount className="about-liquid-backdrop" decorative rootMargin="480px 0px">
+        <Suspense fallback={null}>
+          <LiquidEther
+            colors={['#0F3774', '#2E78BD', '#8CCDE8']}
+            intensity={0.24}
+            mouseForce={6}
+            cursorSize={100}
+            persistence={0.9}
+            viscosity={0.08}
+            resolution={0.15}
+            bounceEdges
+            clickBurst
+            autoDemo={false}
+            autoSpeed={0.18}
+            autoIntensity={0.3}
+            autoResumeDelay={1400}
+            intro
+            backgroundColor="transparent"
+            maxDevicePixelRatio={0.82}
+          />
+        </Suspense>
+      </DeferredMount>
       <SpotlightCard
         className="about-card-spotlight"
         theme="light"
