@@ -127,7 +127,9 @@ Vercel Services are currently documented as Beta. Daemons are intended for conti
 - Cloudflare Pages environment variable SUNDU_API_ORIGIN.
 - Secrets configured in Vercel/Cloudflare dashboards, never committed to Git.
 
-No specific managed PostgreSQL vendor is selected by this architecture. Choose it after checking connection limits, region/latency, backup/restore capability and price.
+**Staging database recommendation:** evaluate Supabase Free for initial staging. Its current Free plan has a 500 MB database limit, can pause after seven days of inactivity, and does not include automatic backups. It is not the production backup strategy. Use the IPv4-compatible **Session Pooler** connection for the long-running Daemon; use TLS for both JDBC and the worker URI. Supabase has not been provisioned for this repository.
+
+Keep the API JDBC pool small (default maximum 5, minimum idle 0) and the Daemon pool small (default minimum 1, maximum 2). Before public production, use a database plan/provider with backups, retention and a tested restore procedure. No paid database resource is activated by this code.
 
 ---
 
@@ -158,7 +160,9 @@ No specific managed PostgreSQL vendor is selected by this architecture. Choose i
 - Reject zero-byte, corrupt, unsupported or over-duration videos.
 - Preserve an exact per-user storage quota (initial default: 500 MB) and an upload rate limit.
 - Before production, replace process-local rate limiting with a database/shared limiter so multiple API instances cannot bypass the limit.
-- Clean up expired upload intents and orphaned R2 objects.
+- Write presigned uploads to a random `pending/` object key; after validation, copy the clip to an immutable `analyses/{id}/original.{ext}` key and then remove the pending key.
+- Add an R2 lifecycle rule that expires only the `pending/` prefix after one day as a safety net.
+- Clean up expired upload intents and orphaned R2 objects; release quota bytes only after the staged object is confirmed deleted.
 
 ---
 
@@ -186,7 +190,7 @@ UPLOADING → FAILED
 QUEUED/RUNNING → FAILED (unrecoverable failure or retry exhaustion)
 DONE/FAILED → DELETED → restored before expiry or permanently purged after seven days
 
-Store durable progress and status in PostgreSQL, not an in-memory Python dictionary. A stale RUNNING job must be recoverable after a worker crash. Use a claim lease/heartbeat and persisted attempt count when hardening the daemon; the initial working implementation uses updated_at and a 15-minute stale-job recovery window.
+Store durable progress and status in PostgreSQL, not an in-memory Python dictionary. The current Daemon increments a persisted `attempt_count`, retries up to two attempts by default, and marks stale RUNNING jobs older than 15 minutes recoverable. A stale job that has exhausted its attempt budget becomes FAILED. The upload and analysis rows remain durable across API/worker restarts.
 
 ---
 
@@ -196,29 +200,32 @@ Store durable progress and status in PostgreSQL, not an in-memory Python diction
 
 1. User chooses a tank, a video, view type (side/top), optional fish name and whether the fish was analysed before.
 2. Browser calls POST /api/analyses/upload-intents with filename, expected content type, byte size and tank metadata.
-3. API verifies the authenticated owner, tank ownership, file constraints, quota and rate limit; it creates an UPLOADING analysis row.
-4. API returns a short-lived presigned R2 PUT URL and the exact required headers.
-5. Browser sends the video bytes directly to the private R2 bucket. The 50 MB clip never passes through a Vercel API request body.
-6. Browser calls POST /api/analyses/{id}/complete.
-7. API checks the object exists and the actual size matches; it downloads the object temporarily to /tmp, runs ffprobe, confirms duration is at most 60 seconds, then changes the row to QUEUED.
-8. The UI polls the analysis status endpoint and displays real persisted progress.
+3. API verifies the authenticated owner, tank ownership, file constraints, reserved quota and upload rate; it creates an UPLOADING analysis row.
+4. API returns a 15-minute presigned R2 PUT URL scoped to a random `pending/{key}` object and the exact required Content-Type.
+5. Browser sends video bytes directly to private R2. The 50 MB clip never passes through a Vercel API request body.
+6. Browser calls POST /api/analyses/{id}/complete. The API locks the analysis row so concurrent completion requests cannot queue the same upload twice.
+7. API checks object size, downloads temporarily to /tmp, runs ffprobe and requires a real video stream with a usable resolution and duration no longer than 60 seconds.
+8. API copies the verified pending object to the immutable `analyses/{id}/original.{ext}` key, then deletes the pending key and sets the row to QUEUED. A still-valid browser PUT URL cannot overwrite the final analysis object.
+9. The UI polls the analysis status endpoint and displays persisted progress.
 
-R2 bucket CORS must allow the exact Cloudflare Pages origin to perform the required browser upload request (initially PUT with Content-Type). Do not make the bucket public. Configure playback CORS only if the player fetches the signed URL cross-origin; use short-lived signed GET URLs.
+R2 bucket CORS must allow the exact Cloudflare Pages origin to use PUT/GET/HEAD and the Content-Type/Range headers needed by upload and playback. Expose ETag, Content-Length, Content-Range and Accept-Ranges when the player needs them. Do not make the bucket public. Configure a lifecycle rule for only the `pending/` prefix (one day) to clean residual temporary objects; never apply that rule to `analyses/`.
 
 ### 7.2 Worker lifecycle
 
-1. Daemon polls PostgreSQL (initial interval: 3 seconds).
-2. It claims one QUEUED row inside a transaction using SELECT ... FOR UPDATE SKIP LOCKED and changes it to RUNNING.
-3. It retrieves the original video from R2 to temporary worker storage.
+1. Daemon uses a small reusable PostgreSQL connection pool and polls every three seconds by default.
+2. It claims one QUEUED row atomically using SELECT ... FOR UPDATE SKIP LOCKED, increments persisted attempt_count and changes the state to RUNNING.
+3. It retrieves the immutable original video from R2 to temporary worker storage.
 4. It probes/decodes the clip, resizes frames to the configured width and samples frames at the configured rate.
 5. It runs the ONNX fish detector.
 6. It sends detections to ByteTrack to assign per-video fish IDs (Fish_1, Fish_2, …).
 7. It calculates measured movement features and applies the documented, versioned behaviour rules.
 8. It creates the annotated MP4, fish crops and structured result JSON.
 9. It uploads outputs to R2 and writes result metadata, events, notifications and DONE/100% to PostgreSQL.
-10. On recoverable failure, retry with bounded attempts; on final failure, save a safe error and set FAILED. Do not leave a job indefinitely in RUNNING.
+10. On recoverable failure it requeues within the persisted attempt budget; after the limit or repeated stale claims it saves a safe error and sets FAILED.
 
-The daemon should handle SIGTERM, stop claiming new jobs during shutdown and leave a recoverable job state if a container exits during processing.
+Every 60 seconds, the Daemon retries deletion of expired pending uploads and purges recycle-bin analyses whose seven-day retention has elapsed. It removes the original and any annotated object before deleting the analysis row; failed object deletion leaves the DB row for a later retry. In local Docker Compose mode, a Spring scheduled job performs the equivalent purge against the local storage volume; that bean is disabled when STORAGE_MODE=r2.
+
+The Daemon should handle SIGTERM, stop claiming new jobs during shutdown and close its PostgreSQL pool cleanly. A job left RUNNING by a process crash becomes recoverable after 15 minutes.
 
 ### 7.3 Result contract
 
@@ -290,22 +297,20 @@ Store production model artifacts in a private R2 model prefix (or a separate pri
 | GET | /api/analyses/{id} | Read persisted job status/progress |
 | GET | /api/analyses/{id}/result | Read persisted result JSON |
 | GET | /api/analyses/{id}/video-url | Obtain an owner-checked short-lived R2 read URL |
-
-The direct-R2 path and Vercel daemon files currently exist as work in progress. They have not been deployed to a Vercel project or verified against real PostgreSQL/R2 credentials.
-
-### Planned next API modules
-
-| Method | Route | Purpose |
-| --- | --- | --- |
-| GET | /api/tanks/{id}/fish | List fish in an owned tank |
-| PATCH | /api/fish/{id} | Rename a fish |
-| GET | /api/events | List detections/behaviour events with filters |
+| GET / POST | /api/tanks/{id}/fish | List/create fish in an owned tank |
+| PATCH / DELETE | /api/fish/{id} | Rename/archive a fish |
+| GET | /api/analyses/{id}/tracks | List owner-scoped track summaries |
+| GET | /api/events | List behaviour events with filters |
 | PATCH | /api/events/{id}/resolve | Resolve an event |
-| GET | /api/notifications | List alerts |
-| PATCH | /api/notifications/{id}/read | Mark an alert read |
-| GET | /api/storage | Quota, usage and clip list |
+| GET | /api/notifications | List alerts and unread count |
+| PATCH | /api/notifications/{id}/read | Mark a notification read |
+| PATCH | /api/notifications/read-all | Mark recent unread notifications read |
+| GET | /api/storage | Quota, usage, videos and recycle-bin items |
+| GET | /api/storage/recycle-bin | List deleted items |
 | DELETE | /api/videos/{id} | Move an owned clip to recycle bin |
 | POST | /api/videos/{id}/restore | Restore a clip before purge |
+
+These controllers and routes are present in the current working tree. They have unit tests for the key auth, upload, fish and recycle-bin rules, but have not been exercised against a running PostgreSQL/R2 deployment. The worker does not yet persist real tracks/events/notifications because the inference result is still MOCK_NO_MODEL.
 
 Keep API responses documented with OpenAPI. Use one consistent error envelope and stable IDs.
 
@@ -319,6 +324,7 @@ Keep API responses documented with OpenAPI. Use one consistent error envelope an
 | API | Spring Boot container on port 8080 | Vercel API Service container |
 | Worker | FastAPI HTTP mock service | Python Vercel Daemon |
 | Job dispatch | API posts to local /jobs mock endpoint | API writes a QUEUED row; Daemon claims it from PostgreSQL |
+| Expiry/purge | Local-only scheduled job cleans files from the Docker volume | Always-on Daemon cleans expired pending uploads and seven-day recycle-bin objects |
 | Database | PostgreSQL Compose service + named volume | Managed PostgreSQL |
 | Media | Shared local Docker volume | Private Cloudflare R2 bucket |
 | Upload | Multipart API endpoint | Browser → presigned R2 PUT |
@@ -354,7 +360,7 @@ The local FastAPI mock remains useful for contract tests and local end-to-end de
 - Worker claims are atomic; duplicate processing must not create duplicate events or notifications.
 - Keep bounded retries and a stale-job recovery policy.
 - Expired upload intents and orphan R2 objects are cleaned up.
-- Seven-day recycle-bin purge is scheduled and tested.
+- Seven-day recycle-bin purge runs in the Daemon; object deletion must succeed before its database row is deleted.
 - PostgreSQL backups and a documented restore procedure are required before public release.
 
 ### Performance
@@ -392,26 +398,34 @@ Do not call the platform production-ready until this journey passes against depl
 
 ## 13. Current implementation snapshot (3 December 2026)
 
-This is a status snapshot of the checked-out workspace, not a claim that all backend work is complete.
+This status reflects the code and local test results in the current Sundu workspace. It is not a claim that external services are deployed.
 
-**Present in code / work in progress**
-- React + TypeScript + Vite frontend and app shell.
-- Spring Boot API with registration/login/logout, JWT cookie, CSRF, user/tank CRUD and analysis entities.
-- PostgreSQL Flyway migrations for users, tanks and analyses.
+**Implemented in the current working tree**
+- Spring Boot API with registration/login/logout, JWT HttpOnly cookie, CSRF, owner-scoped tanks and validation/error handling.
+- Flyway migrations V1–V5: users/tanks, analyses, R2/queue fields, fish/tracks/events/notifications, and bounded analysis attempts.
 - Local multipart upload path for Docker Compose.
-- Vercel-oriented R2 storage service, presigned upload intent/complete flow and video read URL code.
-- Vercel API container/Daemon configuration and a PostgreSQL-polling Python worker skeleton.
-- Cloudflare Pages Function proxy at functions/api/[[path]].ts.
+- R2 upload-intent/complete flow, ffprobe video-stream validation, staged pending key, immutable final analysis key, and short-lived signed playback URLs.
+- Fish CRUD/archive, track listing, event listing/resolution, notifications/read state, storage overview, soft delete and restore.
+- Python Daemon with PostgreSQL connection pool, atomic claims, persisted retry count, stale-job recovery, expired-upload cleanup and seven-day recycle-bin purge.
+- Cloudflare Pages Function proxy and Vercel API Service/Daemon configuration.
 
-**Still incomplete**
-- The Python Daemon is MOCK_NO_MODEL: it checks an R2 object and saves an explicit empty result; it does not load ONNX, detect fish, track, calculate stress, create annotated MP4s or crops.
-- The frontend still uses browser-local preview data; it is not yet connected to the real Spring API.
-- Fish management, persisted detection-event APIs, notifications, storage views, delete/restore endpoints and seven-day purge are not complete.
-- Production PostgreSQL and R2 resources are not provisioned or tested from this workspace.
-- The Vercel Service/Daemon and Cloudflare Pages proxy have not yet been deployed and verified together.
-- Production rate limiting must be durable/shared before multiple API instances are used.
+**Still incomplete / not verified**
+- Inference remains MOCK_NO_MODEL: no ONNX loading, detection, ByteTrack execution, stress-rule calculation, track/event persistence, annotated MP4 or crop generation.
+- The frontend preview data is not yet integrated with the Spring API.
+- PostgreSQL and R2 have not been provisioned or connected with real credentials.
+- Flyway V1–V5 have not been executed against a real PostgreSQL instance in this workspace.
+- Vercel Service/Daemon and Cloudflare Pages Function have not been deployed and verified together.
+- Docker Compose was syntax-checked, but the Box environment has no Docker daemon, so the full container stack could not be started.
+- Local multipart mode still uses process-local upload rate limiting. Production upload-intent mode uses a per-user PostgreSQL row lock and persisted upload count; add a shared limiter before running multiple API instances.
+- The backend is not yet production-ready; run the deployed end-to-end QA journey before public rollout.
 
-**Git note:** backend adaptation files were present as uncommitted work in the workspace when this architecture was written. This architecture commit must not silently include those unrelated files.
+**Latest local test evidence**
+- Spring: 24 tests passing.
+- Python worker: 9 tests passing.
+- `docker compose config --quiet`: passed.
+- Live PostgreSQL/R2/Vercel integration: not run.
+
+The architecture commit and sidebar UI commits are already on main. Backend implementation changes remain a separate working-tree change set until reviewed and intentionally committed.
 
 ---
 
@@ -423,5 +437,6 @@ Checked on 3 December 2026:
 - [Vercel Daemons](https://vercel.com/daemons) — pull-based worker processes, manual capacity, and non-persistent filesystem in the current release.
 - [Vercel Function body-size changelog](https://vercel.com/changelog/vercel-functions-now-support-request-bodies-up-to-20mib) — a 20 MiB opt-in Public Beta exists for qualifying Functions; Sundu still uses direct-to-R2 uploads for its 50 MB product limit.
 - [Cloudflare R2 presigned URLs](https://developers.cloudflare.com/r2/api/s3/presigned-urls/) — short-lived, object-scoped browser upload/download URLs.
+- [Supabase pricing](https://supabase.com/pricing) and [PostgreSQL connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres) — current Free-plan limits and session-pooler connection options; recheck before choosing a staging or production plan.
 
 The platform limits and beta status must be rechecked before production rollout.

@@ -27,6 +27,9 @@ def test_mock_job_finishes_without_fabricating_fish_results(tmp_path):
     assert body['status'] == 'DONE'
     assert body['result']['mode'] == 'MOCK_NO_MODEL'
     assert body['result']['fish'] == []
+    assert body['result']['fps'] is None
+    assert body['result']['viewType'] == 'side'
+    assert 'generatedAt' in body['result']
     assert any('no fish detection' in warning.lower() for warning in body['result']['warnings'])
     assert Path(body['resultPath']).is_file()
 

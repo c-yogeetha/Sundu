@@ -17,12 +17,19 @@ public class Analysis {
  @Column(name="seen_before",nullable=false) public boolean seenBefore;
  @Column(nullable=false) public String status;
  @Column(nullable=false) public int progress;
- @Column(name="duration_seconds",nullable=false) public BigDecimal durationSeconds;
+ @Column(name="attempt_count",nullable=false) public int attemptCount;
+ @Column(name="duration_seconds") public BigDecimal durationSeconds;
  @Column(name="file_size_bytes",nullable=false) public long fileSizeBytes;
  @Column(name="error_message") public String errorMessage;
  @Column(name="result_json",columnDefinition="text") public String resultJson;
  @Column(name="created_at",nullable=false) public Instant createdAt;
  @Column(name="updated_at",nullable=false) public Instant updatedAt;
+ @Column(name="upload_expires_at") public Instant uploadExpiresAt;
+ @Column(name="deleted_at") public Instant deletedAt;
+ @Column(name="purge_at") public Instant purgeAt;
+ @Column(name="deleted_from_status",length=16) public String deletedFromStatus;
+ @Column(name="annotated_object_key") public String annotatedObjectKey;
  protected Analysis(){}
- public Analysis(User user,Tank tank,String original,String stored,String view,String fishName,boolean seen,BigDecimal duration,long size){this.id=UUID.randomUUID();this.user=user;this.tank=tank;this.originalFilename=original;this.storedFilename=stored;this.viewType=view;this.fishName=fishName;this.seenBefore=seen;this.durationSeconds=duration;this.fileSizeBytes=size;this.status="QUEUED";this.progress=0;this.createdAt=Instant.now();this.updatedAt=this.createdAt;}
+ public Analysis(User user,Tank tank,String original,String stored,String view,String fishName,boolean seen,BigDecimal duration,long size){this(user,tank,original,stored,view,fishName,seen,duration,size,"QUEUED");}
+ public Analysis(User user,Tank tank,String original,String stored,String view,String fishName,boolean seen,BigDecimal duration,long size,String initialStatus){this.id=UUID.randomUUID();this.user=user;this.tank=tank;this.originalFilename=original;this.storedFilename=stored;this.viewType=view;this.fishName=fishName;this.seenBefore=seen;this.durationSeconds=duration;this.fileSizeBytes=size;this.status=initialStatus;this.progress=0;this.attemptCount=0;this.createdAt=Instant.now();this.updatedAt=this.createdAt;}
 }
