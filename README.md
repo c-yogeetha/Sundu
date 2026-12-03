@@ -1,44 +1,41 @@
 # Sundu
 
-Sundu is a video-based goldfish behaviour observation platform dedicated to the user's late fish, Sundu.
+Sundu is a goldfish-first, uploaded-video behaviour-observation platform.
+
+## Architecture
+
+The agreed target architecture is documented in **[ARCHITECTURE.md](./ARCHITECTURE.md)**.
+
+- **Frontend:** React + TypeScript + Vite, hosted on Cloudflare Pages.
+- **API:** Spring Boot 3 / Java 21, hosted as a Vercel container Service.
+- **Background analysis:** Python worker hosted as a Vercel Daemon.
+- **Database:** managed PostgreSQL with Flyway migrations.
+- **Media storage:** private Cloudflare R2 bucket; the browser uploads clips through short-lived presigned URLs.
+- **ML pipeline:** ONNX Runtime + OpenCV + ByteTrack + configured behaviour-scoring rules.
 
 ## Current implementation
 
-- Public React + TypeScript + Vite website and application shell.
-- Browser-local preview flows remain clearly labelled as preview; they are not server authentication or real analysis.
-- `backend/` now contains the first Spring Boot + PostgreSQL backend slice and a separate FastAPI mock inference worker.
-- The mock worker intentionally returns no fish detections or stress scores. Real model inference is a later integration phase.
+- Public website and app shell are implemented.
+- Spring Boot authentication, tank CRUD and the first analysis/job slice exist in the backend workspace.
+- A local FastAPI mock worker exists for Docker Compose.
+- A Vercel-oriented R2 upload path and database-polling worker skeleton are present as work in progress.
+- The worker still returns MOCK_NO_MODEL; no live fish detections, stress scores or annotated videos are generated yet.
+- The frontend preview flows still need to be connected to the Spring Boot API.
+- Production Vercel, PostgreSQL and R2 resources have not yet been deployed and verified together.
 
-## Stack
+## Run the frontend locally
 
-- Frontend: React, TypeScript, Vite, Tailwind CSS, Framer Motion, Lucide.
-- Main API: Spring Boot 3.5.9, Java 21 target, Spring Security, BCrypt, JWT HttpOnly cookie, PostgreSQL, Flyway.
-- Worker: Python 3.12, FastAPI; currently a contract-only mock worker.
-- Local orchestration: Docker Compose.
+    npm install
+    npm run dev
 
-## Run the frontend
+## Run the local backend stack
 
-```bash
-npm install
-npm run dev
-```
+See [backend/README.md](./backend/README.md). The local Docker Compose stack is run from backend/.
 
-## Run the backend stack
+## Product truth and limitations
 
-See [`backend/README.md`](backend/README.md). Docker Compose is run from the `backend/` directory.
-
-## Current API scope
-
-Authentication (JWT HttpOnly cookie plus CSRF token), tank CRUD, video upload validation, analysis job creation/status/result endpoints. The frontend is not yet wired to these endpoints; its existing preview API remains browser-local until the next integration phase.
-
-## Product scope and safety
-
-Sundu analyses uploaded clips only. It does not provide live camera monitoring or veterinary diagnosis. Until a validated goldfish model is integrated, the backend mock worker explicitly reports that no fish analysis was performed. Any future rule-based output must be labelled as possible stress signs, not a diagnosis.
+Sundu analyses uploaded clips only. It does not provide live camera monitoring or veterinary diagnosis. Until the trained detector and behaviour pipeline are integrated and evaluated, the worker must report MOCK_NO_MODEL and must not fabricate fish detections, stress scores or annotated videos.
 
 ## Design system
 
-Navy `#0B2A4A`, blue `#1F6FEB`, sky `#8EC9FF`, foam `#EAF5FF`, white `#FFFFFF`. Red `#E5484D` and green `#2FB67C` are reserved for real detection/alert states. Fraunces is used for editorial headings and Inter for body/UI.
-
-## Git workflow
-
-No commit or push has been made by the assistant. The repository's current GitHub `main` branch was empty when checked; the working project remains in the saved Box workspace. The user owns the initial commit and push.
+Navy #0B2A4A, blue #1F6FEB, sky #8EC9FF, foam #EAF5FF, white #FFFFFF. Red #E5484D and green #2FB67C are reserved for real detection/alert states. Fraunces is used for editorial headings and Inter for body/UI.
