@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Activity, ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronDown, CircleHelp, FileVideo, Fish, HardDrive, LayoutDashboard, LogOut, Menu, Plus, ShieldCheck, UploadCloud, X } from 'lucide-react';
+import { Activity, ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronDown, CircleHelp, FileVideo, Fish, HardDrive, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UploadCloud, X } from 'lucide-react';
 import Brand from '../components/Brand';
 const Folder = lazy(() => import('../components/reactbits/Folder'));
 import { mockApi, type Tank, type UploadDraft } from '../lib/mockApi';
@@ -38,10 +38,10 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   <form className="auth-card" onSubmit={submit}><span className="eyebrow">SUNDU / YOUR SPACE</span><h2>{signup ? 'Create your account' : 'Welcome back'}</h2><p>{signup ? 'Start keeping a clearer record of your fish.' : 'Sign in to continue to your fish-care space.'}</p>{signup && <label>Your name<input value={name} onChange={e=>setName(e.target.value)} placeholder="How should we call you?" autoComplete="name"/></label>}<label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required/></label><label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete={signup?'new-password':'current-password'} required/></label>{error && <p className="form-error">{error}</p>}<button className="button button-primary auth-submit" disabled={busy}>{busy ? 'Opening your space…' : signup ? 'Create account' : 'Sign in'} <span>→</span></button><div className="auth-switch">{signup ? 'Already have an account?' : 'New to Sundu?'} <Link to={signup?'/app/login':'/app/signup'}>{signup?'Sign in':'Create an account'}</Link></div><div className="preview-disclaimer"><ShieldCheck size={14}/> Preview interface only. Credentials are not sent to a server.</div></form></div></div></main>;
 }
 
-function SideNav({ active, onClose }: { active: string; onClose: ()=>void }) {
+function SideNav({ active, onClose, onCollapse }: { active: string; onClose: ()=>void; onCollapse: ()=>void }) {
   const user = usePreviewUser();
   const navigate = useNavigate();
-  return <><div className="app-sidebar-head"><Brand/><button className="sidebar-close" onClick={onClose} aria-label="Close menu"><X/></button></div><div className="sidebar-user"><div className="avatar">{(user?.name || 'G').slice(0,1).toUpperCase()}</div><div><strong>{user?.name || 'Guest fishkeeper'}</strong><small>My fish-care space</small></div><ChevronDown size={15}/></div><div className="sidebar-label">WORKSPACE</div><nav className="app-nav">{nav.map(item=>{const Icon=item.icon;return <Link key={item.path} to={item.path} onClick={onClose} className={active===item.path?'active':''}><Icon size={18}/><span>{item.label}</span></Link>;})}</nav><div className="sidebar-help"><div className="help-icon"><CircleHelp size={18}/></div><strong>Need a hand?</strong><p>Your video should show the fish clearly for a useful observation.</p><a href="/#solution">How Sundu works ↗</a></div><button className="sidebar-logout" onClick={()=>{sessionStorage.removeItem('sundu-preview-user');navigate('/app/login');}}><LogOut size={17}/> Sign out</button></>;
+  return <><div className="app-sidebar-head"><Brand/><div className="sidebar-head-actions"><button className="sidebar-collapse" onClick={onCollapse} aria-label="Tuck sidebar away" title="Tuck sidebar away"><PanelLeftClose size={18}/></button><button className="sidebar-close" onClick={onClose} aria-label="Close menu"><X/></button></div></div><div className="sidebar-user"><div className="avatar">{(user?.name || 'G').slice(0,1).toUpperCase()}</div><div><strong>{user?.name || 'Guest fishkeeper'}</strong><small>My fish-care space</small></div><ChevronDown size={15}/></div><div className="sidebar-label">WORKSPACE</div><nav className="app-nav">{nav.map(item=>{const Icon=item.icon;return <Link key={item.path} to={item.path} onClick={onClose} className={active===item.path?'active':''}><Icon size={18}/><span>{item.label}</span></Link>;})}</nav><div className="sidebar-help"><div className="help-icon"><CircleHelp size={18}/></div><strong>Need a hand?</strong><p>Your video should show the fish clearly for a useful observation.</p><a href="/#solution">How Sundu works ↗</a></div><button className="sidebar-logout" onClick={()=>{sessionStorage.removeItem('sundu-preview-user');navigate('/app/login');}}><LogOut size={17}/> Sign out</button></>;
 }
 
 function Overview({ tanks, uploads, onCreate }: { tanks: Tank[]; uploads: UploadDraft[]; onCreate: ()=>void }) {
@@ -132,10 +132,34 @@ function StoragePage() {
 }
 
 export default function AppPortal() {
-  const [drawer,setDrawer]=useState(false);const [tanks,setTanks]=useState<Tank[]>([]);const [uploads,setUploads]=useState<UploadDraft[]>([]);const navigate=useNavigate();const location=useLocation();const user=usePreviewUser();const active=location.pathname==='/app'?'/app/overview':location.pathname;
+  const [drawer,setDrawer]=useState(false);
+  const [sidebarCollapsed,setSidebarCollapsed]=useState(()=>{
+    try{return localStorage.getItem('sundu-sidebar-collapsed')==='true';}catch{return false;}
+  });
+  const [tanks,setTanks]=useState<Tank[]>([]);
+  const [uploads,setUploads]=useState<UploadDraft[]>([]);
+  const navigate=useNavigate();const location=useLocation();const user=usePreviewUser();const active=location.pathname==='/app'?'/app/overview':location.pathname;
   useEffect(()=>{mockApi.listTanks().then(setTanks);mockApi.listUploads().then(setUploads);},[]);
+  useEffect(()=>{try{localStorage.setItem('sundu-sidebar-collapsed',String(sidebarCollapsed));}catch{/* Storage can be unavailable in private browsing. */}},[sidebarCollapsed]);
   if(!user)return <Navigate to="/app/login" replace/>;
-  return <div className="app-frame"><aside className={`app-sidebar ${drawer?'drawer-open':''}`}><SideNav active={active} onClose={()=>setDrawer(false)}/></aside>{drawer&&<button className="drawer-scrim" onClick={()=>setDrawer(false)} aria-label="Close navigation"/>}<main className="app-main"><header className="app-topbar"><button className="mobile-menu app-menu-toggle" onClick={()=>setDrawer(true)} aria-label="Open navigation"><Menu/></button><div className="breadcrumb"><span>My space</span><b>/</b><strong>{nav.find(n=>active.startsWith(n.path))?.label||'Overview'}</strong></div><div className="topbar-right"><span className="preview-pill">PREVIEW</span><div className="top-avatar">{user.name.slice(0,1).toUpperCase()}</div></div></header><RoutesContent tanks={tanks} uploads={uploads} setTanks={setTanks} setUploads={setUploads} navigate={navigate}/></main></div>;
+  const toggleSidebar=()=>setSidebarCollapsed(value=>!value);
+  return <div className={'app-frame'+(sidebarCollapsed?' sidebar-collapsed':'')}>
+    <aside className={'app-sidebar'+(drawer?' drawer-open':'')}>
+      <SideNav active={active} onClose={()=>setDrawer(false)} onCollapse={toggleSidebar}/>
+    </aside>
+    {drawer&&<button className="drawer-scrim" onClick={()=>setDrawer(false)} aria-label="Close navigation"/>}
+    <main className="app-main">
+      <header className="app-topbar">
+        <button className="mobile-menu app-menu-toggle" onClick={()=>setDrawer(true)} aria-label="Open navigation"><Menu/></button>
+        <button className="desktop-sidebar-toggle" onClick={toggleSidebar} aria-label={sidebarCollapsed?'Bring sidebar back':'Tuck sidebar away'} aria-pressed={!sidebarCollapsed} title={sidebarCollapsed?'Bring sidebar back':'Tuck sidebar away'}>
+          {sidebarCollapsed?<PanelLeftOpen size={19}/>:<PanelLeftClose size={19}/>}
+        </button>
+        <div className="breadcrumb"><span>My space</span><b>/</b><strong>{nav.find(n=>active.startsWith(n.path))?.label||'Overview'}</strong></div>
+        <div className="topbar-right"><span className="preview-pill">PREVIEW</span><div className="top-avatar">{user.name.slice(0,1).toUpperCase()}</div></div>
+      </header>
+      <RoutesContent tanks={tanks} uploads={uploads} setTanks={setTanks} setUploads={setUploads} navigate={navigate}/>
+    </main>
+  </div>;
 }
 
 function RoutesContent({tanks,uploads,setTanks,setUploads,navigate}:{tanks:Tank[];uploads:UploadDraft[];setTanks:(v:Tank[])=>void;setUploads:(v:UploadDraft[])=>void;navigate:(path:string)=>void}){
