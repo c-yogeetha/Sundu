@@ -11,13 +11,39 @@
     "analysis-worker": {
       "root": "worker/",
       "entrypoint": "Dockerfile.vercel",
-      "command": ["python", "worker_daemon.py"]
+      "command": [
+        "python",
+        "worker_daemon.py"
+      ],
+      "instances": {
+        "bom1": 1
+      }
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": { "service": "api" } },
-    { "source": "/actuator/(.*)", "destination": { "service": "api" } },
-    { "source": "/swagger-ui/(.*)", "destination": { "service": "api" } },
-    { "source": "/v3/api-docs/(.*)", "destination": { "service": "api" } }
+    {
+      "source": "/api/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/actuator/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/swagger-ui/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    },
+    {
+      "source": "/v3/api-docs/(.*)",
+      "destination": {
+        "service": "api"
+      }
+    }
   ]
 }

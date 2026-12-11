@@ -237,6 +237,40 @@ public class UploadIntentController {
         ));
     }
 
+    @GetMapping("/{id}/annotated-video-url")
+    public ResponseEntity<?> getAnnotatedVideoUrl(@PathVariable UUID id, Authentication authentication) {
+        CurrentUser current = currentUser(authentication);
+        Analysis analysis = analyses.findByIdAndUserId(id, current.id())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis not found"));
+        if ("DELETED".equals(analysis.status)) {
+            throw new ResponseStatusException(HttpStatus.GONE, "This video is in the recycle bin");
+        }
+        if (analysis.annotatedObjectKey == null || analysis.annotatedObjectKey.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Annotated video is not available yet");
+        }
+        String url = storage.presignGet(analysis.annotatedObjectKey, GET_LIFETIME);
+        return ResponseEntity.ok(Map.of("videoUrl", url, "expiresAt", Instant.now().plus(GET_LIFETIME)));
+    }
+
+    @GetMapping("/{id}/crops/{filename}")
+    public ResponseEntity<?> getFishCropUrl(
+            @PathVariable UUID id,
+            @PathVariable String filename,
+            Authentication authentication) {
+        CurrentUser current = currentUser(authentication);
+        Analysis analysis = analyses.findByIdAndUserId(id, current.id())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis not found"));
+        if ("DELETED".equals(analysis.status)) {
+            throw new ResponseStatusException(HttpStatus.GONE, "This video is in the recycle bin");
+        }
+        if (!filename.matches("[A-Za-z0-9_.-]{1,100}") || filename.equals(".") || filename.equals("..")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid crop filename");
+        }
+        String objectKey = "analyses/" + id + "/crops/" + filename;
+        String url = storage.presignGet(objectKey, GET_LIFETIME);
+        return ResponseEntity.ok(Map.of("imageUrl", url, "expiresAt", Instant.now().plus(GET_LIFETIME)));
+    }
+
     @GetMapping("/{id}/video-url")
     public ResponseEntity<?> getVideoUrl(@PathVariable UUID id, Authentication authentication) {
         CurrentUser current = currentUser(authentication);

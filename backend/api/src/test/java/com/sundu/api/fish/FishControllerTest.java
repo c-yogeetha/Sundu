@@ -42,7 +42,7 @@ class FishControllerTest {
         when(fish.save(any(Fish.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         var response = new FishController(fish, tanks).create(
-                tank.id, new FishController.FishRequest(" Mori "), authentication
+                tank.id, new FishController.FishRequest(" Mori ", "Observe feeding"), authentication
         );
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
@@ -50,6 +50,7 @@ class FishControllerTest {
         assertNotNull(body);
         assertEquals(tank.id, body.tankId());
         assertEquals("Mori", body.name());
+        assertEquals("Observe feeding", body.notes());
     }
 
     @Test
@@ -59,7 +60,7 @@ class FishControllerTest {
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> new FishController(fish, tanks).create(
-                        tank.id, new FishController.FishRequest("Mori"), authentication
+                        tank.id, new FishController.FishRequest("Mori", null), authentication
                 ));
 
         assertEquals(HttpStatus.CONFLICT, error.getStatusCode());

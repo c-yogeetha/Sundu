@@ -106,7 +106,7 @@ public class TankController {
         if (analyses.countByTankId(tank.id) > 0) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "This tank still has video records. Move or permanently purge those videos before deleting the tank."
+                    "This tank still has video records. Wait until its recycle-bin videos are permanently purged after seven days before deleting the tank."
             );
         }
         tanks.delete(tank);

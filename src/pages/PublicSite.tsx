@@ -71,7 +71,7 @@ const features = [
     number: '01',
     title: 'AI processing',
     text: 'Video preparation and fish detection form the starting point of each analysis.',
-    detail: 'The pipeline prepares frames, checks video quality and identifies fish for downstream observation.',
+    detail: 'Designed to prepare video frames and check clip quality before the fish-detection model analyses them.',
     icon: ScanSearch,
     visual: 'scan'
   },
@@ -79,7 +79,7 @@ const features = [
     number: '02',
     title: 'Behaviour tracking',
     text: 'Follow individual fish and observe how their movement changes over time.',
-    detail: 'Track identities and calculate movement features such as speed and direction changes.',
+    detail: 'The planned tracking stage follows individual fish and measures movement features such as speed and direction changes.',
     icon: Fish,
     visual: 'track'
   },
@@ -87,7 +87,7 @@ const features = [
     number: '03',
     title: 'Stress detection',
     text: 'Bring possible stress signs into view through measurable behaviour.',
-    detail: 'A configurable behaviour score highlights patterns that may deserve a closer look. It is not a veterinary diagnosis.',
+    detail: 'The planned behaviour score will highlight patterns that may deserve a closer look. It is not a veterinary diagnosis.',
     icon: ChartNoAxesCombined,
     visual: 'pulse'
   },
@@ -95,14 +95,14 @@ const features = [
     number: '04',
     title: 'Alert system',
     text: 'Bring notable events, possible causes and suggested actions together.',
-    detail: 'An observation can be recorded with its context, a possible cause and a practical next step.',
+    detail: 'When the analysis pipeline is connected, notable observations can be recorded with context and possible next steps.',
     icon: Bell,
     visual: 'alert'
   },
   {
     number: '05',
     title: 'Stress history & prediction',
-    text: 'Keep a record of earlier observations and look for patterns across uploads.',
+    text: 'Build a record of earlier observations and look for patterns across uploaded clips.',
     detail: 'Any prediction is based on saved history—not live forecasting—and needs enough reliable observations.',
     icon: Layers3,
     visual: 'history'
@@ -253,8 +253,8 @@ function Solution() {
   const reduce = useReducedMotion();
   const steps = [
     { n: '01', title: 'Upload', text: 'Choose a clip from your device and tell us a little about the tank.', helper: 'Your video stays at the centre of the process.', icon: '↑' },
-    { n: '02', title: 'Processing', text: 'The video is prepared, fish are detected and their movement is followed.', helper: 'A little patience while we look closer.', icon: '◌' },
-    { n: '03', title: 'Understand', text: 'Review the annotated video, observed behaviour and possible next steps.', helper: 'Clear observations, with limitations made visible.', icon: '↗' }
+    { n: '02', title: 'Processing', text: 'The clip is prepared for analysis. Fish detection and tracking become available when the validated model is connected.', helper: 'A little patience while we look closer.', icon: '◌' },
+    { n: '03', title: 'Understand', text: 'When model analysis is available, review the annotated video, observed behaviour and possible next steps.', helper: 'Clear observations, with limitations made visible.', icon: '↗' }
   ];
 
   return (

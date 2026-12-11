@@ -166,3 +166,74 @@ def test_worker_marks_job_failed_after_retry_budget_is_used(monkeypatch):
 
     assert failed and "allowed attempts" in failed[0][1]
     assert statements == []
+
+
+def test_persist_result_writes_track_event_and_notification_for_model_result(monkeypatch):
+    statements = []
+    connection = FakeConnection([], statements)
+    monkeypatch.setattr(worker_daemon, "connect", lambda: connection)
+    job = {
+        "id": uuid4(),
+        "user_id": uuid4(),
+        "tank_id": uuid4(),
+        "duration_seconds": 12.0,
+    }
+    result = {
+        "durationSec": 12.0,
+        "annotatedVideoKey": "analyses/" + str(job["id"]) + "/annotated.mp4",
+        "fish": [{
+            "id": "Fish_1",
+            "metrics": {
+                "meanSpeedRatio": 0.14,
+                "directionChangesPerSec": 1.2,
+                "isolationSec": 3.5,
+                "surfaceTimePct": 12.0,
+                "bottomTimePct": 5.0,
+            },
+            "events": [{
+                "startSec": 2.0,
+                "endSec": 5.0,
+                "behaviour": "Repeated rapid direction changes",
+                "cause": "Possible environmental disturbance",
+                "suggestion": "Review water conditions",
+                "severity": "MEDIUM",
+            }],
+        }],
+    }
+
+    worker_daemon.persist_result(job, result)
+
+    sql = [statement for statement, _ in statements]
+    assert any("INSERT INTO tracks" in statement for statement in sql)
+    assert any("INSERT INTO stress_events" in statement for statement in sql)
+    assert any("INSERT INTO notifications" in statement for statement in sql)
+    completion = next(params for statement, params in statements if "SET status = 'DONE'" in statement)
+    assert completion[1] == "analyses/" + str(job["id"]) + "/annotated.mp4"
+    import json
+    assert json.loads(completion[0])['durationSec'] == 12.0
+
+
+def test_persist_result_does_not_create_fabricated_records_for_empty_mock_result(monkeypatch):
+    statements = []
+    connection = FakeConnection([], statements)
+    monkeypatch.setattr(worker_daemon, "connect", lambda: connection)
+    job = {
+        "id": uuid4(),
+        "user_id": uuid4(),
+        "tank_id": uuid4(),
+        "duration_seconds": 10.0,
+    }
+
+    worker_daemon.persist_result(job, {
+        "mode": "MOCK_NO_MODEL",
+        "durationSec": 10.0,
+        "viewType": "side",
+        "fish": [],
+        "warnings": ["No detection performed"],
+    })
+
+    sql = [statement for statement, _ in statements]
+    assert not any("INSERT INTO tracks" in statement for statement in sql)
+    assert not any("INSERT INTO stress_events" in statement for statement in sql)
+    assert not any("INSERT INTO notifications" in statement for statement in sql)
+    assert any("SET status = 'DONE'" in statement for statement in sql)

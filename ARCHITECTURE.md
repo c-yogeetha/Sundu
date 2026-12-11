@@ -158,8 +158,9 @@ Keep the API JDBC pool small (default maximum 5, minimum idle 0) and the Daemon 
 - On completion, compare the actual R2 object size with the declared size.
 - Download the object to a temporary file and use ffprobe to verify a readable video stream and duration.
 - Reject zero-byte, corrupt, unsupported or over-duration videos.
-- Preserve an exact per-user storage quota (initial default: 500 MB) and an upload rate limit.
-- Before production, replace process-local rate limiting with a database/shared limiter so multiple API instances cannot bypass the limit.
+- Preserve an exact per-user storage quota (initial default: 500 MiB). The current direct-upload path rejects a sixth upload intent within a rolling ten-minute window (five per user per ten minutes).
+- The direct-upload path locks the user's database row while reserving quota and counting recent upload intents; this prevents concurrent requests from overbooking quota. The legacy local multipart path still uses process-local rate limiting and must not be used as the production upload path.
+- Quota calculations include recycle-bin objects until they are physically purged after seven days; moving a video to the recycle bin does not immediately free quota.
 - Write presigned uploads to a random `pending/` object key; after validation, copy the clip to an immutable `analyses/{id}/original.{ext}` key and then remove the pending key.
 - Add an R2 lifecycle rule that expires only the `pending/` prefix after one day as a safety net.
 - Clean up expired upload intents and orphaned R2 objects; release quota bytes only after the staged object is confirmed deleted.
@@ -297,6 +298,8 @@ Store production model artifacts in a private R2 model prefix (or a separate pri
 | GET | /api/analyses/{id} | Read persisted job status/progress |
 | GET | /api/analyses/{id}/result | Read persisted result JSON |
 | GET | /api/analyses/{id}/video-url | Obtain an owner-checked short-lived R2 read URL |
+| GET | /api/analyses/{id}/annotated-video-url | Obtain an annotated-video URL when available |
+| GET | /api/analyses/{id}/crops/{filename} | Obtain an owner-checked fish crop URL |
 | GET / POST | /api/tanks/{id}/fish | List/create fish in an owned tank |
 | PATCH / DELETE | /api/fish/{id} | Rename/archive a fish |
 | GET | /api/analyses/{id}/tracks | List owner-scoped track summaries |
@@ -328,7 +331,7 @@ Keep API responses documented with OpenAPI. Use one consistent error envelope an
 | Database | PostgreSQL Compose service + named volume | Managed PostgreSQL |
 | Media | Shared local Docker volume | Private Cloudflare R2 bucket |
 | Upload | Multipart API endpoint | Browser → presigned R2 PUT |
-| Environment | STORAGE_MODE=local, WORKER_MODE=http | STORAGE_MODE=r2, WORKER_MODE=database |
+| Environment | STORAGE_MODE=local, WORKER_MODE=http | STORAGE_MODE=r2, WORKER_MODE=daemon |
 
 The local FastAPI mock remains useful for contract tests and local end-to-end development. Production Daemons do not expose an HTTP worker endpoint; keep the processing core independent of the adapter so both modes can call the same inference code.
 
@@ -396,7 +399,7 @@ Do not call the platform production-ready until this journey passes against depl
 
 ---
 
-## 13. Current implementation snapshot (3 December 2026)
+## 13. Current implementation snapshot (9 December 2026)
 
 This status reflects the code and local test results in the current Sundu workspace. It is not a claim that external services are deployed.
 
@@ -410,22 +413,25 @@ This status reflects the code and local test results in the current Sundu worksp
 - Cloudflare Pages Function proxy and Vercel API Service/Daemon configuration.
 
 **Still incomplete / not verified**
-- Inference remains MOCK_NO_MODEL: no ONNX loading, detection, ByteTrack execution, stress-rule calculation, track/event persistence, annotated MP4 or crop generation.
-- The frontend preview data is not yet integrated with the Spring API.
+- Inference remains MOCK_NO_MODEL: no ONNX loading, fish detection, ByteTrack execution, behaviour scoring, annotated MP4 or crop generation. The worker now has model-independent persistence for tracks, events and notifications when a real result payload is supplied; empty mock results create no fabricated records.
+- The app frontend now has a typed API client and calls Spring endpoints for authentication, tanks, fish records/care notes, direct R2 upload with progress, analysis status/results, annotated-video/crop URLs, events, notifications and storage. The UI code is connected but cannot be exercised against production yet because the Pages API origin and backend infrastructure are not configured.
 - PostgreSQL and R2 have not been provisioned or connected with real credentials.
 - Flyway V1–V5 have not been executed against a real PostgreSQL instance in this workspace.
 - Vercel Service/Daemon and Cloudflare Pages Function have not been deployed and verified together.
 - Docker Compose was syntax-checked, but the Box environment has no Docker daemon, so the full container stack could not be started.
 - Local multipart mode still uses process-local upload rate limiting. Production upload-intent mode uses a per-user PostgreSQL row lock and persisted upload count; add a shared limiter before running multiple API instances.
+- The overview now has tank edit/delete, fish add/rename/archive, care notes and per-fish event summaries. Detailed movement metrics and fish crops can only populate after the worker receives real model results.
+- Playwright end-to-end coverage, Testcontainers/PostgreSQL integration coverage, Lighthouse mobile scoring and the cross-browser/device QA matrix remain to be run.
 - The backend is not yet production-ready; run the deployed end-to-end QA journey before public rollout.
 
 **Latest local test evidence**
+- Frontend TypeScript check and Vite production build pass.
 - Spring: 24 tests passing.
-- Python worker: 9 tests passing.
+- Python worker: 11 tests passing.
 - `docker compose config --quiet`: passed.
 - Live PostgreSQL/R2/Vercel integration: not run.
 
-The architecture commit and sidebar UI commits are already on main. Backend implementation changes remain a separate working-tree change set until reviewed and intentionally committed.
+The architecture and backend foundation commits are on main. Frontend API integration, worker result persistence, care-note UI and environment hardening are in the working tree and await final review/push.
 
 ---
 

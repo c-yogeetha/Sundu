@@ -2247,3 +2247,152 @@ body{background:#0F3774;color:#fff}
   .app-frame .app-sidebar.drawer-open{transform:translateX(0);pointer-events:auto}
   .app-frame.sidebar-collapsed .app-sidebar.drawer-open{transform:translateX(0);pointer-events:auto}
 }
+
+/* Live backend-connected workspace states */
+.tank-fish-panel{margin-top:15px;padding-top:13px;border-top:1px solid #e7eff5}
+.tank-fish-panel>.text-link{display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:0;color:#0f3774;font-size:11px;font-weight:750;cursor:pointer}
+.tank-fish-content{margin-top:12px;display:grid;gap:8px}
+.tank-fish-content>small{color:#71869d;font-size:10px}
+.tank-fish-row{display:flex;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:9px;background:#f1f6fb;color:#254b70;font-size:11px}
+.tank-fish-row span{display:flex;align-items:center;gap:7px}
+.tank-fish-row button{border:0;background:transparent;color:#71869d;cursor:pointer}
+.tank-fish-add{display:flex;gap:7px}
+.tank-fish-add input{flex:1;min-width:0;padding:9px 10px;border:1px solid #d8e5f0;border-radius:9px;font:inherit;font-size:11px}
+.analysis-list{display:grid;gap:15px}
+.analysis-card{padding:20px 22px;border:1px solid #e2edf6;border-radius:17px;background:#fff;box-shadow:0 10px 28px rgba(7,42,82,.05)}
+.analysis-card-head{display:flex;align-items:center;gap:13px}
+.analysis-file-icon{width:42px;height:42px;display:grid;place-items:center;flex:0 0 42px;border-radius:13px;background:#eaf1f8;color:#0f3774}
+.analysis-file-copy{display:flex;flex-direction:column;gap:5px;flex:1;min-width:0}
+.analysis-file-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#0f3774;font-size:13px}
+.analysis-file-copy small{color:#71869d;font-size:10px}
+.status-queued{background:#eaf1f8!important;color:#0f3774!important}
+.status-running{background:#e4f3fb!important;color:#176e9c!important}
+.status-done{background:#e6f5ee!important;color:#26734f!important}
+.status-failed{background:#fff0ef!important;color:#b84343!important}
+.analysis-progress{margin:17px 0 4px}
+.analysis-progress>div:first-child{display:flex;justify-content:space-between;color:#607d98;font-size:10px;margin-bottom:8px}
+.analysis-progress strong{color:#0f3774}
+.progress-track{height:7px;overflow:hidden;border-radius:999px;background:#e8f0f7}
+.progress-track>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#8ccbe9,#0f3774);transition:width .3s ease}
+.analysis-result-note{margin-top:16px;padding:13px 15px;border-radius:12px;background:#f1f6fb;border:1px solid #dce8f2}
+.analysis-result-note strong{font-size:11px;color:#0f3774}
+.analysis-result-note p{margin:6px 0 0;color:#5e7892;font-size:10px;line-height:1.6}
+.analysis-actions{display:flex;gap:9px;margin-top:14px}
+.analysis-video{display:block;width:100%;max-height:390px;margin-top:14px;border-radius:12px;background:#071d37}
+.event-row,.notification-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:17px 19px;border-bottom:1px solid #e8eff6;background:#fff}
+.event-row:last-child,.notification-row:last-child{border-bottom:0}
+.event-row>div,.notification-row>div{display:grid;gap:7px;min-width:0}
+.event-row strong,.notification-row strong{color:#0f3774;font-size:12px}
+.event-row p,.notification-row p{margin:0;color:#5f7892;font-size:11px;line-height:1.6}
+.event-row small,.notification-row small{color:#8a9daf;font-size:9px;line-height:1.5}
+.notification-row.is-read{opacity:.68}
+.storage-meter{margin-top:22px}
+.storage-meter>div:first-child{display:flex;justify-content:space-between;gap:10px;margin-bottom:9px;color:#0f3774;font-size:10px}
+.storage-meter>small{display:block;margin-top:8px;color:#71869d;font-size:9px}
+.spin{animation:sundu-spin 1s linear infinite}
+@keyframes sundu-spin{to{transform:rotate(360deg)}}
+@media(max-width:760px){
+  .analysis-card{padding:15px}
+  .analysis-card-head{gap:9px;flex-wrap:wrap}
+  .analysis-file-copy{min-width:calc(100% - 60px)}
+  .event-row,.notification-row{flex-direction:column;align-items:stretch;padding:14px}
+  .tank-fish-add{flex-wrap:wrap}
+}
+
+.analysis-tip{margin:12px 0 0;padding:11px 13px;border-left:3px solid #8ccbe9;background:#f4f8fc;color:#5d7892;font-size:10px;line-height:1.55}
+.analysis-alert{margin-top:14px;padding:14px 16px;border:1px solid #e8b2ad;border-radius:12px;background:#fff4f2;color:#9d3939}
+.analysis-alert strong{font-size:12px}
+.analysis-alert p{margin:6px 0;color:#8c4a46;font-size:11px}
+.analysis-alert small{font-size:9px;color:#9b706c}
+.analysis-fish-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:15px}
+.analysis-fish-card{display:grid;align-content:start;gap:8px;padding:13px;border:1px solid #e2edf6;border-radius:12px;background:#f8fbfe}
+.analysis-fish-card>strong{color:#0f3774;font-size:12px}
+.analysis-fish-card>span{color:#5f7892;font-size:10px}
+.analysis-fish-card img{width:100%;max-height:130px;object-fit:contain;border-radius:8px;background:#eaf1f8}
+.analysis-events{margin-top:17px}
+.analysis-events h3{margin:0 0 10px;color:#0f3774;font-size:13px}
+.analysis-table-wrap{overflow-x:auto;border:1px solid #e2edf6;border-radius:11px}
+.analysis-table{width:100%;min-width:550px;border-collapse:collapse;background:#fff}
+.analysis-table th,.analysis-table td{padding:11px 12px;border-bottom:1px solid #e8eff6;text-align:left;vertical-align:top;font-size:10px;line-height:1.55}
+.analysis-table th{background:#f1f6fb;color:#0f3774;font-weight:750}
+.analysis-table td{color:#5f7892}
+.analysis-table tr:last-child td{border-bottom:0}
+
+.upload-progress{margin:14px 0}.upload-progress>div:first-child{display:flex;justify-content:space-between;margin-bottom:7px;color:#5f7892;font-size:10px}.upload-progress strong{color:#0f3774}
+
+
+.fish-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.fish-overview-card{display:grid;gap:7px;padding:11px;border:1px solid #e1ebf4;border-radius:11px;background:#f7fafe}
+.fish-overview-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:#e7f0f8;color:#0f3774}
+.fish-overview-card>strong{font-size:11px;color:#0f3774}
+.fish-overview-card>small{font-size:9px;color:#6f849a;line-height:1.4}
+.fish-overview-card form{display:flex;gap:5px}
+.fish-overview-card form input{min-width:0;width:100%;padding:7px;border:1px solid #d8e5f0;border-radius:8px;font:inherit;font-size:10px}
+.fish-overview-actions{display:flex;gap:12px}
+.fish-overview-actions .text-link{font-size:9px}
+.event-filters{display:flex;gap:12px;margin:4px 0 14px}
+.event-filters label{display:grid;gap:5px;color:#58718b;font-size:10px;font-weight:700}
+.event-filters select{min-width:140px;padding:9px 12px;border:1px solid #dbe7f1;border-radius:9px;background:#fff;color:#0f3774;font:inherit;font-size:11px}
+@media(max-width:600px){.event-filters{flex-direction:column}.event-filters select{width:100%}}
+
+
+.tank-card-actions{display:flex;gap:13px;margin:10px 0 2px}
+.tank-card-actions .text-link{font-size:10px}
+.tank-edit-form{display:grid;gap:9px;margin:12px 0}
+.tank-edit-form label{display:grid;gap:4px;color:#5f7892;font-size:10px;font-weight:700}
+.tank-edit-form input{width:100%;min-width:0;padding:8px 10px;border:1px solid #d8e5f0;border-radius:8px;font:inherit;font-size:11px;color:#0f3774}
+.fish-edit-form textarea,.tank-fish-add textarea{width:100%;min-width:0;resize:vertical;padding:8px 10px;border:1px solid #d8e5f0;border-radius:8px;background:#fff;color:#0f3774;font:inherit;font-size:10px}
+.fish-care-note{padding:7px 8px;border-radius:7px;background:#eef5fb;color:#56718c!important}
+
+/* Public-site cursor: subtle translucent glass, not an opaque white/blue blob. */
+.sundu-blob-cursor{mix-blend-mode:normal!important;opacity:.24!important}
+.sundu-liquid-cursor-fallback{mix-blend-mode:normal!important;backdrop-filter:none}
+.sundu-liquid-cursor-fallback .cursor-core,
+.sundu-liquid-cursor-fallback .cursor-trail{
+  background:rgba(226,239,246,.075)!important;
+  border:1px solid rgba(245,252,255,.28)!important;
+  box-shadow:0 0 10px rgba(218,239,248,.08),inset 0 0 12px rgba(255,255,255,.08)!important;
+  backdrop-filter:blur(2px);
+}
+.sundu-liquid-cursor-fallback .cursor-core{width:42px;height:42px}
+.sundu-liquid-cursor-fallback .cursor-trail{opacity:.34}
+
+/* The workspace uses the browser's normal cursor and never displays the public cursor effect. */
+.app-frame,.app-frame *{cursor:auto!important}
+
+/* Account details appear directly below the round profile button on hover or keyboard focus. */
+.profile-menu{position:relative;display:flex;align-items:center}
+.profile-menu .top-avatar{
+  display:grid;place-items:center;padding:0;border:0;cursor:pointer!important;
+  transition:box-shadow .18s ease,transform .18s ease;
+}
+.profile-menu .top-avatar:hover,.profile-menu:focus-within .top-avatar{
+  box-shadow:0 0 0 4px rgba(185,230,246,.2)!important;transform:translateY(-1px);
+}
+.profile-dropdown{
+  position:absolute;top:calc(100% + 12px);right:0;z-index:120;
+  width:248px;padding:10px;border:1px solid rgba(185,211,233,.32);
+  border-radius:14px;background:#fff;color:#0F3774;
+  box-shadow:0 18px 42px rgba(3,22,49,.24);
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateY(-5px);transition:opacity .16s ease,transform .16s ease,visibility .16s ease;
+}
+.profile-menu:hover .profile-dropdown,.profile-menu:focus-within .profile-dropdown{
+  opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0);
+}
+.profile-details{display:flex;flex-direction:column;gap:5px;padding:10px 10px 13px;min-width:0}
+.profile-details strong{font-size:13px;color:#0F3774;overflow-wrap:anywhere}
+.profile-details span{font-size:11px;color:#71869D;overflow-wrap:anywhere}
+.profile-signout{
+  display:flex;align-items:center;gap:9px;width:100%;padding:11px 10px;
+  border:0;border-top:1px solid #E8EFF6;border-radius:0 0 9px 9px;
+  background:#fff;color:#B4434D;text-align:left;font-size:12px;font-weight:700;
+}
+.profile-signout:hover{background:#FFF5F5;color:#96323B}
+@media(max-width:760px){
+  .profile-dropdown{right:0;width:min(248px,calc(100vw - 28px))}
+}
+.profile-menu.is-open .profile-dropdown{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0)}
+
+/* Keep the dropdown hover target connected to the avatar while the pointer moves down. */
+.profile-dropdown::before{content:"";position:absolute;left:0;right:0;top:-13px;height:14px}

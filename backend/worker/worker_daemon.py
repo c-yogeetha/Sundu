@@ -5,6 +5,7 @@ import logging
 import os
 import signal
 import time
+import uuid
 from typing import Any
 
 import boto3
@@ -135,6 +136,66 @@ def mark_progress(job_id: str, progress: int) -> None:
         )
 
 
+def persist_result(job: dict[str, Any], result: dict[str, Any]) -> None:
+    """Persist model-independent result records atomically; empty mock results create no fake events."""
+    job_id = str(job["id"])
+    duration = float(result.get("durationSec") or job.get("duration_seconds") or 0)
+    with connect() as conn:
+        for index, fish in enumerate(result.get("fish") or [], start=1):
+            label = str(fish.get("id") or fish.get("trackLabel") or ("Fish_" + str(index)))[:80]
+            metrics = fish.get("metrics") or {}
+            track_id = uuid.uuid4()
+            start_seconds = float(fish.get("startSec") or 0)
+            end_seconds = float(fish.get("endSec") if fish.get("endSec") is not None else duration)
+            end_seconds = max(start_seconds, end_seconds)
+            conn.execute("""
+                INSERT INTO tracks (id, analysis_id, fish_id, track_label, start_seconds, end_seconds,
+                    mean_speed_ratio, direction_changes_per_sec, isolation_seconds, surface_time_pct,
+                    bottom_time_pct, created_at)
+                VALUES (%s, %s, NULL, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                ON CONFLICT (analysis_id, track_label) DO NOTHING
+            """, (track_id, job_id, label, start_seconds, end_seconds,
+                  metrics.get("meanSpeedRatio"), metrics.get("directionChangesPerSec"),
+                  metrics.get("isolationSec"), metrics.get("surfaceTimePct"), metrics.get("bottomTimePct")))
+            for event in fish.get("events") or []:
+                event_id = uuid.uuid4()
+                event_start = float(event.get("startSec") or 0)
+                event_end = max(event_start, float(event.get("endSec") or event_start))
+                behaviour = str(event.get("behaviour") or "Behaviour observation")[:160]
+                cause = event.get("cause") or event.get("possibleCause")
+                suggestion = event.get("suggestion")
+                severity = str(event.get("severity") or "LOW").upper()
+                if severity not in {"LOW", "MEDIUM", "HIGH"}:
+                    severity = "LOW"
+                conn.execute("""
+                    INSERT INTO stress_events (id, user_id, tank_id, analysis_id, track_id, track_label,
+                        start_seconds, end_seconds, behaviour, possible_cause, suggestion, severity,
+                        resolved, created_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, now())
+                """, (event_id, job["user_id"], job["tank_id"], job_id, track_id, label,
+                      event_start, event_end, behaviour, cause, suggestion, severity))
+                message_parts = [behaviour]
+                if cause:
+                    message_parts.append("Possible cause: " + str(cause))
+                if suggestion:
+                    message_parts.append("Suggested action: " + str(suggestion))
+                conn.execute("""
+                    INSERT INTO notifications (id, user_id, analysis_id, event_id, notification_type,
+                        title, message, created_at)
+                    VALUES (%s, %s, %s, %s, 'BEHAVIOUR_EVENT', %s, %s, now())
+                """, (uuid.uuid4(), job["user_id"], job_id, event_id,
+                      "Observation recorded: " + behaviour[:120], " ".join(message_parts)))
+        annotated_key = result.get("annotatedVideoKey")
+        if annotated_key is not None and not str(annotated_key).startswith(f"analyses/{job_id}/"):
+            raise ValueError("Annotated output key must remain inside this analysis object prefix")
+        conn.execute("""
+            UPDATE analyses
+               SET status = 'DONE', progress = 100, result_json = %s,
+                   annotated_object_key = %s, error_message = NULL, updated_at = now()
+             WHERE id = %s AND status = 'RUNNING'
+        """, (json.dumps(result), annotated_key, job_id))
+
+
 def process_mock(job: dict[str, Any]) -> None:
     job_id = str(job["id"])
     object_key = str(job["stored_filename"])
@@ -144,22 +205,12 @@ def process_mock(job: dict[str, Any]) -> None:
         raise ValueError("Uploaded video object is empty")
     mark_progress(job_id, 40)
 
-    # This is intentionally not an AI result. Replace this function when best.onnx
-    # and its model card are ready; do not invent detections or stress scores.
+    # Intentionally no detection until the validated ONNX model is integrated.
     result = mock_result(
         float(job["duration_seconds"]) if job["duration_seconds"] is not None else None,
         str(job["view_type"]),
     )
-    with connect() as conn:
-        conn.execute(
-            """
-            UPDATE analyses
-               SET status = 'DONE', progress = 100, result_json = %s, error_message = NULL,
-                   updated_at = now()
-             WHERE id = %s AND status = 'RUNNING'
-            """,
-            (json.dumps(result), job_id),
-        )
+    persist_result(job, result)
     log.info("Analysis %s completed in MOCK_NO_MODEL mode (%s bytes)", job_id, actual_size)
 
 

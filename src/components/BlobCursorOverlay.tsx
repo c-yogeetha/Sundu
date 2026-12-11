@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 
 const BlobCursor = lazy(() => import('./reactbits/BlobCursor'));
 
@@ -62,6 +63,8 @@ function LiquidCursorFallback() {
 }
 
 export default function BlobCursorOverlay() {
+  const location = useLocation();
+  const isAppRoute = location.pathname.startsWith('/app');
   const [enabled, setEnabled] = useState(false);
   const [webgl, setWebgl] = useState(false);
   const [pointerStarted, setPointerStarted] = useState(false);
@@ -71,7 +74,7 @@ export default function BlobCursorOverlay() {
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => {
       const desktopPointer = !coarsePointer.matches;
-      setEnabled(desktopPointer && !reducedMotion.matches);
+      setEnabled(desktopPointer && !reducedMotion.matches && !isAppRoute);
     };
 
     setWebgl(supportsWebGL());
@@ -92,7 +95,7 @@ export default function BlobCursorOverlay() {
       window.removeEventListener('pointermove', startOnPointer);
       window.clearTimeout(startTimer);
     };
-  }, []);
+  }, [isAppRoute]);
 
   if (!enabled) return null;
   if (!webgl || !pointerStarted) return <LiquidCursorFallback />;
@@ -101,26 +104,26 @@ export default function BlobCursorOverlay() {
     <Suspense fallback={<LiquidCursorFallback />}>
       <BlobCursor
         material="jelly"
-        color="#B9E9FF"
-        size={82}
-        morph={0.24}
-        morphSpeed={0.38}
-        depth={0.46}
-        trail={14}
-        lag={0.28}
-        goo={0.9}
-        stretch={0.52}
-        wobble={0.68}
-        drip={0.12}
+        color="#C9DDE7"
+        size={66}
+        morph={0.12}
+        morphSpeed={0.28}
+        depth={0.38}
+        trail={11}
+        lag={0.32}
+        goo={0.72}
+        stretch={0.36}
+        wobble={0.42}
+        drip={0.03}
         splash
         splashCount={4}
-        splashSpeed={0.38}
-        splashSize={0.44}
-        splashGravity={0.24}
+        splashSpeed={0.28}
+        splashSize={0.3}
+        splashGravity={0.08}
         regrow={0.5}
-        shine={0.82}
+        shine={0.34}
         shadow={false}
-        blend="screen"
+        blend="normal"
         hideCursor
         className="sundu-blob-cursor"
         style={{ position: 'fixed', inset: 0, width: '100vw', height: '100vh', zIndex: 1100 }}

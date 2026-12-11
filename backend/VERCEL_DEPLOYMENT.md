@@ -77,7 +77,7 @@ The backend `backend/vercel.json` defines:
 - Root: `worker/`
 - Entrypoint: `Dockerfile.vercel`
 - Command: `python worker_daemon.py`
-- Start with exactly one instance; increase only after measuring queue time, memory and CPU.
+- One instance in `bom1` (Mumbai), to begin; increase only after measuring queue time, memory and CPU. Daemons currently run in Production only and are in public beta; verify access in the target Vercel account.
 
 Vercel Services and Daemons are currently documented as Beta. Confirm that they are available in the target account before treating this deployment pattern as available. The daemon has no persistent filesystem; do not store user videos, model weights or job state on its local disk.
 
@@ -123,14 +123,17 @@ Set these in the Vercel dashboard.
 | `R2_ACCESS_KEY_ID` | Required | Required | R2 key limited to this bucket |
 | `R2_SECRET_ACCESS_KEY` | Required | Required | Secret; never commit |
 | `R2_BUCKET` | Required | Required | Private bucket name |
+| `WORKER_MODE` | Required | — | `daemon` in production; `http` only for local Compose |
 | `WORKER_POLL_SECONDS` | — | Optional | Default 3 seconds |
 | `WORKER_MAX_ATTEMPTS` | — | Optional | Default 2 attempts |
 | `WORKER_DB_POOL_MIN` | — | Optional | Default 1 |
 | `WORKER_DB_POOL_MAX` | — | Optional | Default 2 |
 
-Set Cloudflare Pages environment variable:
+Set Cloudflare Pages environment variable in both Production and Preview:
 
 - `SUNDU_API_ORIGIN=https://<your-vercel-api-origin>`
+
+Until this is set, the Pages Function returns HTTP 503 for `/api/*`. The public static site remains available.
 
 The Pages Function forwards the browser's cookies, CSRF header and response `Set-Cookie` on the same Sundu origin. Keep the session cookie `HttpOnly`, `Secure`, `SameSite=Lax`, `Path=/`; do not add a `Domain` attribute.
 
@@ -202,6 +205,8 @@ The worker is not running real ML yet. It does not produce fish detections, trac
 | GET | `/api/analyses/{id}` | Status/progress |
 | GET | `/api/analyses/{id}/result` | Analysis result JSON |
 | GET | `/api/analyses/{id}/video-url` | Short-lived original-video URL |
+| GET | `/api/analyses/{id}/annotated-video-url` | Short-lived annotated-video URL when available |
+| GET | `/api/analyses/{id}/crops/{filename}` | Owner-checked short-lived fish-crop URL |
 | GET | `/api/analyses/{id}/tracks` | Owner-scoped fish tracks |
 | GET | `/api/events` | Behaviour events with filters |
 | PATCH | `/api/events/{id}/resolve` | Resolve event |
@@ -223,6 +228,7 @@ Latest local checks:
 - Docker Compose configuration parses successfully.
 
 Not yet verified:
+- The Cloudflare Pages project currently returns HTTP 503 on `/api/auth/csrf` because `SUNDU_API_ORIGIN` is not configured.
 - Docker Compose runtime (the current Box has no running Docker daemon).
 - Flyway migrations against a live PostgreSQL instance.
 - R2 operations using real credentials.

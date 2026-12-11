@@ -20,8 +20,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api")
 public class FishController {
-    public record FishRequest(@NotBlank @Size(max = 80) String name) {}
-    public record FishResponse(UUID id, UUID tankId, String name, boolean active, Instant createdAt) {}
+    public record FishRequest(@NotBlank @Size(max = 80) String name, @Size(max = 2000) String notes) {}
+    public record FishResponse(UUID id, UUID tankId, String name, String notes, boolean active, Instant createdAt) {}
 
     private final FishRepository fish;
     private final TankRepository tanks;
@@ -56,7 +56,9 @@ public class FishController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "The tank already has all of its fish records");
         }
 
-        Fish created = fish.save(new Fish(user.id(), tankId, name));
+        Fish created = new Fish(user.id(), tankId, name);
+        created.notes = request.notes() == null ? null : request.notes().trim();
+        created = fish.save(created);
         return ResponseEntity.status(HttpStatus.CREATED).body(view(created));
     }
 
@@ -78,6 +80,7 @@ public class FishController {
         }
 
         record.name = name;
+        record.notes = request.notes() == null ? null : request.notes().trim();
         record.updatedAt = Instant.now();
         return view(record);
     }
@@ -106,6 +109,6 @@ public class FishController {
     }
 
     private static FishResponse view(Fish fish) {
-        return new FishResponse(fish.id, fish.tankId, fish.name, fish.active, fish.createdAt);
+        return new FishResponse(fish.id, fish.tankId, fish.name, fish.notes, fish.active, fish.createdAt);
     }
 }
