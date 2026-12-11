@@ -122,12 +122,12 @@ The public Pages website currently returns HTTP 503 for `/api/auth/csrf` because
 
 ### Why a full integration test has not been possible in the current workspace
 
-A real end-to-end test needs a running PostgreSQL instance, a working R2 bucket and credentials, and a deployed or locally running API plus worker. The current Box environment has no running Docker daemon or local PostgreSQL service, and the workspace has no configured cloud-provider or R2 credentials.
+On 11 December 2026, the local end-to-end HTTP path was exercised in GitHub Codespaces using Docker Compose, PostgreSQL 17, the Spring API and the FastAPI mock worker. Flyway V1–V5 applied successfully. Registration/login, tank/fish operations, cross-user checks, synthetic MP4 upload, ffprobe validation, mock result retrieval, local video streaming/range requests, and recycle-bin delete/restore were tested. No live R2 bucket or cloud deployment credentials are configured, so the direct-to-R2 and production Daemon paths remain unverified.
 
-Unit/controller tests and local builds can still be run, but they do not replace the complete journey:
-register -> login -> create tank -> upload bytes to R2 -> verify/queue video -> worker claims it -> result is saved -> frontend reads result.
+The local mock journey is integration-tested at the HTTP/database level. The cloud journey remains separate:
+register -> login -> create tank -> upload bytes to R2 -> verify/queue video -> production Daemon claims it -> result is saved -> deployed frontend reads result.
 
-Do not call this journey integration-tested until it has been run against actual PostgreSQL and R2 resources.
+Do not call the cloud journey integration-tested until it has been run against actual PostgreSQL and R2 resources.
 
 ## 5. Upload limits and why they exist
 

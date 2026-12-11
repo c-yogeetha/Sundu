@@ -6,6 +6,7 @@ import com.sundu.api.auth.*;
 import com.sundu.api.tank.*;
 import com.sundu.api.media.VideoProbeService;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
@@ -49,8 +50,27 @@ public class AnalysisController {
  @GetMapping ResponseEntity<?> list(Authentication auth){CurrentUser u=(CurrentUser)auth.getPrincipal();return ResponseEntity.ok(analyses.findAllByUserIdAndStatusNotOrderByCreatedAtDesc(u.id(),"DELETED").stream().map(this::summary).toList());}
  @GetMapping("/{id}") ResponseEntity<?> status(@PathVariable UUID id,Authentication auth){Analysis a=owned(id,auth);if("DELETED".equals(a.status))throw new ResponseStatusException(HttpStatus.GONE,"This video is in the recycle bin");if("http".equalsIgnoreCase(workerMode)){try{JsonNode n=worker.get().uri("/jobs/{id}",id).retrieve().body(JsonNode.class);if(n!=null){a.status=n.path("status").asText(a.status);a.progress=n.path("progress").asInt(a.progress);if(n.has("error"))a.errorMessage=n.path("error").asText();if(n.has("result"))a.resultJson=n.path("result").toString();a.updatedAt=Instant.now();analyses.save(a);}}catch(Exception ignored){}}
   return ResponseEntity.ok(Map.of("id",a.id,"status",a.status,"progress",a.progress,"error",a.errorMessage==null?"":a.errorMessage,"resultAvailable",a.resultJson!=null));}
+ @GetMapping("/{id}/video")
+ ResponseEntity<FileSystemResource> localVideo(@PathVariable UUID id, Authentication auth) throws java.io.IOException {
+  if (!"local".equalsIgnoreCase(storageMode)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Not found");
+  Analysis a = owned(id, auth);
+  if ("DELETED".equals(a.status)) throw new ResponseStatusException(HttpStatus.GONE, "This video is in the recycle bin");
+  Path video = storage.resolve(a.storedFilename).normalize();
+  if (!video.startsWith(storage) || !Files.isRegularFile(video)) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Video not found");
+  String contentType = switch (a.storedFilename.substring(a.storedFilename.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)) {
+   case "mp4" -> "video/mp4";
+   case "mov" -> "video/quicktime";
+   case "webm" -> "video/webm";
+   default -> "application/octet-stream";
+  };
+  return ResponseEntity.ok()
+   .contentType(MediaType.parseMediaType(contentType))
+   .contentLength(Files.size(video))
+   .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(a.originalFilename).build().toString())
+   .body(new FileSystemResource(video));
+ }
  @GetMapping("/{id}/result") ResponseEntity<?> result(@PathVariable UUID id,Authentication auth){Analysis a=owned(id,auth);if("DELETED".equals(a.status))throw new ResponseStatusException(HttpStatus.GONE,"This video is in the recycle bin");if(a.resultJson==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"Analysis result is not ready yet");try{return ResponseEntity.ok(mapper.readTree(a.resultJson));}catch(Exception e){throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,"Stored result could not be read");}}
  private Analysis owned(UUID id,Authentication auth){CurrentUser u=(CurrentUser)auth.getPrincipal();return analyses.findByIdAndUserId(id,u.id()).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));}
- private Map<String,Object> summary(Analysis a){return Map.of("id",a.id,"filename",a.originalFilename,"tankId",a.tank.id,"viewType",a.viewType,"status",a.status,"progress",a.progress,"createdAt",a.createdAt.toString());}
+ private Map<String,Object> summary(Analysis a){return Map.of("id",a.id,"filename",a.originalFilename,"tankId",a.tankId,"viewType",a.viewType,"status",a.status,"progress",a.progress,"createdAt",a.createdAt.toString());}
  private void checkRateLimit(UUID id){ArrayDeque<Instant> q=recentUploads.computeIfAbsent(id,k->new ArrayDeque<>());synchronized(q){Instant cutoff=Instant.now().minusSeconds(600);while(!q.isEmpty()&&q.peekFirst().isBefore(cutoff))q.removeFirst();if(q.size()>=5)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"Please wait before uploading another video");q.addLast(Instant.now());}}
 }

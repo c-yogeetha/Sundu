@@ -2,64 +2,59 @@
 
 Sundu is a goldfish-first, uploaded-video behaviour-observation platform.
 
-## Architecture and deployment
+## Current development mode: local-first in GitHub Codespaces
 
-- **Frontend:** React + TypeScript + Vite, deployed on Cloudflare Pages.
-- **Same-origin API bridge:** Cloudflare Pages Function at `functions/api/[[path]].ts`.
-- **Backend API:** Spring Boot 3.5 / Java 21, intended for a Vercel Service container.
-- **Background worker:** Python Vercel Daemon; PostgreSQL-backed pull queue.
-- **Database:** PostgreSQL + Flyway. Supabase Free is a suggested staging option, not provisioned.
-- **Media:** private Cloudflare R2 bucket; the browser uploads video bytes directly using presigned URLs.
-- **Inference target:** ONNX Runtime CPU + OpenCV + ByteTrack + versioned behaviour-scoring rules.
+The active development setup runs the frontend, Spring Boot API, PostgreSQL and a mock Python worker locally in a GitHub Codespace.
 
-Read [ARCHITECTURE.md](./ARCHITECTURE.md) for the system design, [documentation/README.md](./documentation/README.md) for the SIP technical explanations, and [backend/VERCEL_DEPLOYMENT.md](./backend/VERCEL_DEPLOYMENT.md) for the current Vercel, PostgreSQL and R2 setup. A temporary Render integration-test guide is available at [documentation/RENDER_TEST_DEPLOYMENT.md](./documentation/RENDER_TEST_DEPLOYMENT.md).
+- **Frontend:** React + TypeScript + Vite (`5173`).
+- **API:** Spring Boot 3.5 / Java 21 runtime (`8080`).
+- **Database:** PostgreSQL 17, with Flyway applying migrations V1–V5 on startup.
+- **Local worker:** FastAPI HTTP mock on the internal Docker network (`worker-mock:8001`).
+- **Local media:** shared Docker named volume mounted at `/storage` in the API and mock worker.
+- **AI:** deliberately not connected yet. The worker returns `MOCK_NO_MODEL`, an empty fish list and explicit warnings.
 
-## Current implementation status
+Start with [backend/README.md](./backend/README.md). It contains the Codespaces setup, commands, API checks and test instructions.
 
-### Frontend
-- Public site and signed-in app shell are deployed on Cloudflare Pages.
-- The app sidebar supports desktop collapse/restore and a mobile slide-out drawer.
-- The app now calls a typed same-origin API client for login/signup, tanks, fish records and care notes, direct video upload with progress, analysis status/results, detection events, notifications and storage. It includes tank/fish management, event filters and result rendering for annotated media when available.
+## Target deployment architecture (deferred)
 
-### Backend code in the working tree
-- Spring Boot auth, cookie session, CSRF, tank CRUD and owner checks.
-- Flyway schema V1–V5 for users/tanks, analyses, R2 upload metadata, fish/tracks/events/notifications and persisted retry attempts.
-- Direct-to-R2 upload-intent/completion flow with ffprobe validation and immutable final object keys.
-- Fish, track, event, notification and storage/recycle-bin API modules.
-- Python Daemon with a small PostgreSQL connection pool, atomic job claims, bounded retries, expired pending-upload cleanup and seven-day recycle-bin purge.
-- Docker Compose retains the local HTTP mock worker.
+The earlier cloud deployment design remains documented, but is not the active development path while local implementation is being completed:
 
-### Not yet completed or verified
-- The Python Daemon still returns `MOCK_NO_MODEL`. It does not yet perform ONNX detection, ByteTrack, stress scoring, track/event persistence, annotated video or crop generation.
-- The Cloudflare Pages Function currently returns HTTP 503 for `/api/*` because `SUNDU_API_ORIGIN` is not configured yet. The new frontend integration is therefore not live-tested against the backend.
-- PostgreSQL and R2 resources have not been provisioned or connected with production credentials.
-- Vercel Services/Daemon and the Cloudflare Pages proxy have not yet been deployed and tested together.
-- The current Box environment has no Docker daemon. Compose configuration is validated, but the containers and Flyway migrations have not been run against a live PostgreSQL instance.
-- Full live end-to-end verification is still pending; the current worker returns no detections until the model is integrated.
+- Frontend: Cloudflare Pages and its same-origin `/api/*` proxy.
+- API: Spring Boot container service.
+- Worker: Python PostgreSQL-polling Daemon.
+- Database: managed PostgreSQL.
+- Media: private Cloudflare R2 bucket with presigned uploads.
 
-## Local development
+See [ARCHITECTURE.md](./ARCHITECTURE.md), [documentation/README.md](./documentation/README.md), [backend/VERCEL_DEPLOYMENT.md](./backend/VERCEL_DEPLOYMENT.md), and [CLOUDFLARE_DEPLOY.md](./CLOUDFLARE_DEPLOY.md). External production services and credentials are not configured.
 
-Frontend:
+## Current implementation and verification status
 
-```bash
-npm install
-npm run dev
-```
+### Implemented and locally exercised
 
-Backend stack:
+- Auth registration, login, logout, JWT HttpOnly cookie and CSRF.
+- Owner-scoped tank and fish management.
+- PostgreSQL schema and Flyway migrations V1–V5.
+- Local multipart video upload, ffprobe validation and mock-worker job submission.
+- Analysis status/result, local original-video playback and HTTP byte-range responses.
+- Track, event and notification read APIs (empty until real model output exists).
+- Storage quota view, recycle-bin delete/restore and ownership checks.
+- Frontend typed API client, including a development-only local multipart upload path; production builds retain the direct-to-R2 upload path.
 
-```bash
-cd backend
-cp .env.example .env
-docker compose up --build
-```
+### Latest Codespaces verification (11 December 2026)
 
-See [backend/README.md](./backend/README.md) for backend commands and tests.
+- Spring Boot: **31 tests passed** (including local upload validation, rejected-video cleanup and local playback ownership/path checks).
+- Python worker: **11 tests passed**.
+- Frontend: app and Playwright TypeScript checks passed; Vite production build passed. Vite reports a non-blocking bundle-size warning for the BlobCursor chunk.
+- Playwright: **2/2 Chromium browser journeys passed** — new-account signup through tank creation, upload, mock result, video viewing and recycle-bin restore; duplicate registration rejection. The suite cleans up only its own synthetic data.
+- Docker Compose: API, PostgreSQL and mock worker built and started successfully; Flyway applied all five migrations to PostgreSQL 17.
+- HTTP smoke tests covered auth, tanks, fish, cross-user access, a synthetic MP4 upload, mock result retrieval, video playback/range requests, storage deletion/restore and quota accounting.
 
-## Product truth and limitations
+This is local verification, not production deployment validation. R2, Vercel, Cloudflare API proxy and Playwright browser journeys against the deployed cloud stack remain unverified.
 
-Sundu analyses uploaded video clips only; it does not monitor a live camera and does not provide veterinary diagnosis. Until the trained detector and behaviour pipeline are integrated and evaluated, the worker must return `MOCK_NO_MODEL`, an empty fish list and explicit warnings. Do not invent detections, scores or annotated videos.
+## Browser-level tests
 
-## Design system
+Install the browser and its Linux dependencies once per Codespace with `sudo npx playwright install-deps chromium` and `npx playwright install chromium`, then run `npm run test:e2e`. The Playwright global setup builds/starts the local Compose stack and generates a short synthetic WebM fixture. Global teardown removes only accounts created by the E2E suite and their local media. `npm run typecheck:e2e` checks the Playwright files.
 
-Navy `#0B2A4A`, blue `#1F6FEB`, sky `#8EC9FF`, foam `#EAF5FF`, white `#FFFFFF`. Red `#E5484D` and green `#2FB67C` are reserved for real detection/alert states. Fraunces is used for editorial headings and Inter for body/UI.
+## AI and product limitations
+
+Sundu analyses uploaded video clips only; it does not monitor a live camera and does not provide veterinary diagnosis. The model pipeline is intentionally left for the user to train and integrate. Until a validated model and inference pipeline are connected and evaluated, the worker must not create detections, tracks, stress scores, behaviour events, annotated videos or crops. `MOCK_NO_MODEL` is the truthful result.

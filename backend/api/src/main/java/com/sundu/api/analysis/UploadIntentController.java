@@ -279,6 +279,9 @@ public class UploadIntentController {
         if ("DELETED".equals(analysis.status)) {
             throw new ResponseStatusException(HttpStatus.GONE, "This video is in the recycle bin");
         }
+        if (!storage.isEnabled()) {
+            return ResponseEntity.ok(Map.of("videoUrl", "/api/analyses/" + id + "/video"));
+        }
         String url = storage.presignGet(analysis.storedFilename, GET_LIFETIME);
         return ResponseEntity.ok(Map.of(
                 "videoUrl", url,

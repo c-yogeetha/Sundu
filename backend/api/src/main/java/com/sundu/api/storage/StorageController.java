@@ -154,7 +154,7 @@ public class StorageController {
     private static StorageItem view(Analysis analysis) {
         return new StorageItem(
                 analysis.id,
-                analysis.tank.id,
+                analysis.tankId,
                 analysis.originalFilename,
                 analysis.status,
                 analysis.fileSizeBytes,

@@ -10,6 +10,7 @@ public class Analysis {
  @Id public UUID id;
  @ManyToOne(fetch=FetchType.LAZY,optional=false) @JoinColumn(name="user_id") public User user;
  @ManyToOne(fetch=FetchType.LAZY,optional=false) @JoinColumn(name="tank_id") public Tank tank;
+ @Column(name="tank_id",insertable=false,updatable=false,nullable=false) public UUID tankId;
  @Column(name="original_filename",nullable=false) public String originalFilename;
  @Column(name="stored_filename",nullable=false,unique=true) public String storedFilename;
  @Column(name="view_type",nullable=false) public String viewType;

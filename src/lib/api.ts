@@ -19,9 +19,47 @@ function putVideo(url: string, file: File, headers: Record<string, string>, onPr
     Object.entries(headers).forEach(([key, value]) => xhr.setRequestHeader(key, value));
     xhr.upload.onprogress = event => { if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100)); };
     xhr.onload = () => xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new ApiError(xhr.status, 'The video could not be uploaded to secure storage. Please retry.'));
-    xhr.onerror = () => reject(new ApiError(0, 'The upload connection was interrupted. Check your connection and retry.'));
-    xhr.onabort = () => reject(new ApiError(0, 'The upload was cancelled.'));
+    xhr.onerror = () => { csrfToken = null; reject(new ApiError(0, 'The upload connection was interrupted. Check your connection and retry.')); };
+    xhr.onabort = () => { csrfToken = null; reject(new ApiError(0, 'The upload was cancelled.')); };
     xhr.send(file);
+  });
+}
+
+async function uploadLocalVideo(file: File, options: FishUploadOptions, onProgress?: UploadProgress): Promise<string> {
+  const token = await getCsrf();
+  const form = new FormData();
+  form.append('file', file);
+  form.append('tankId', options.tankId);
+  form.append('viewType', options.viewType);
+  if (options.fishName?.trim()) form.append('fishName', options.fishName.trim());
+  form.append('seenBefore', String(options.seenBefore));
+
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/analyses');
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('X-XSRF-TOKEN', token);
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable) onProgress?.(Math.round((event.loaded / event.total) * 100));
+    };
+    xhr.onload = () => {
+      // Spring Security may clear/rotate the XSRF cookie after every unsafe request.
+      csrfToken = null;
+      let parsed: unknown;
+      try { parsed = JSON.parse(xhr.responseText); } catch { /* handled as an invalid API response below */ }
+      const body = parsed && typeof parsed === 'object'
+        ? parsed as { analysisId?: string; detail?: string; message?: string; error?: string }
+        : {};
+      if (xhr.status >= 200 && xhr.status < 300 && typeof body.analysisId === 'string') {
+        onProgress?.(100);
+        resolve(body.analysisId);
+        return;
+      }
+      reject(new ApiError(xhr.status, body.detail || body.message || body.error || 'The video could not be uploaded. Please retry.'));
+    };
+    xhr.onerror = () => { csrfToken = null; reject(new ApiError(0, 'The upload connection was interrupted. Check your connection and retry.')); };
+    xhr.onabort = () => { csrfToken = null; reject(new ApiError(0, 'The upload was cancelled.')); };
+    xhr.send(form);
   });
 }
 
@@ -46,7 +84,15 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !(init.body instanceof FormData) && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json');
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method)) headers.set('X-XSRF-TOKEN', await getCsrf());
-  const response = await fetch(path, { ...init, method, headers, credentials: 'include' });
+  const unsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+  let response: Response;
+  try {
+    response = await fetch(path, { ...init, method, headers, credentials: 'include' });
+  } finally {
+    // Reset on success and network failure. Spring can expire/rotate the XSRF cookie
+    // during an unsafe request, so never reuse its token for the next write.
+    if (unsafeMethod) csrfToken = null;
+  }
   if (response.status === 204) return undefined as T;
   const contentType = response.headers.get('content-type') || '';
   const body = contentType.includes('application/json') ? await response.json().catch(() => null) : await response.text().catch(() => '');
@@ -90,6 +136,7 @@ export const api = {
     annotatedVideoUrl: async (id: string) => (await request<{ videoUrl: string }>(`/api/analyses/${id}/annotated-video-url`)).videoUrl,
     cropUrl: async (id: string, filename: string) => (await request<{ imageUrl: string }>(`/api/analyses/${id}/crops/${encodeURIComponent(filename)}`)).imageUrl,
     upload: async (file: File, options: FishUploadOptions, onProgress?: UploadProgress) => {
+      if (import.meta.env.DEV) return uploadLocalVideo(file, options, onProgress);
       const ext = file.name.split('.').pop()?.toLowerCase() || '';
       const contentType = file.type || ({ mp4: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm' } as Record<string, string>)[ext] || '';
       const intent = await request<{ analysisId: string; uploadUrl: string; requiredHeaders: Record<string, string> }>('/api/analyses/upload-intents', {
