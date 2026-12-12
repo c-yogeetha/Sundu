@@ -4,13 +4,13 @@ Sundu is a goldfish-first, uploaded-video behaviour-observation platform.
 
 ## Current development mode: local-first in GitHub Codespaces
 
-The active development setup runs the frontend, Spring Boot API, PostgreSQL and a mock Python worker locally in a GitHub Codespace.
+The active development setup runs the frontend, Spring Boot API, PostgreSQL and a Python queue daemon locally in a GitHub Codespace.
 
 - **Frontend:** React + TypeScript + Vite (`5173`).
 - **API:** Spring Boot 3.5 / Java 21 runtime (`8080`).
-- **Database:** PostgreSQL 17, with Flyway applying migrations V1–V5 on startup.
-- **Local worker:** FastAPI HTTP mock on the internal Docker network (`worker-mock:8001`).
-- **Local media:** shared Docker named volume mounted at `/storage` in the API and mock worker.
+- **Database:** PostgreSQL 17, with Flyway applying migrations V1–V6 on startup.
+- **Local worker:** Python PostgreSQL-polling daemon claims durable jobs from the database and returns MOCK_NO_MODEL until the trained model is integrated.
+- **Local media:** shared Docker named volume mounted at /storage in the API and worker.
 - **AI:** deliberately not connected yet. The worker returns `MOCK_NO_MODEL`, an empty fish list and explicit warnings.
 
 Start with [backend/README.md](./backend/README.md). It contains the Codespaces setup, commands, API checks and test instructions.
@@ -33,21 +33,23 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md), [documentation/README.md](./documentat
 
 - Auth registration, login, logout, JWT HttpOnly cookie and CSRF.
 - Owner-scoped tank and fish management.
-- PostgreSQL schema and Flyway migrations V1–V5.
-- Local multipart video upload, ffprobe validation and mock-worker job submission.
+- PostgreSQL schema and Flyway migrations V1–V6.
+- Local multipart video upload, ffprobe validation and PostgreSQL-backed worker queue submission.
 - Analysis status/result, local original-video playback and HTTP byte-range responses.
 - Track, event and notification read APIs (empty until real model output exists).
 - Storage quota view, recycle-bin delete/restore and ownership checks.
 - Frontend typed API client, including a development-only local multipart upload path; production builds retain the direct-to-R2 upload path.
 
-### Latest Codespaces verification (11 December 2026)
+### Latest Codespaces verification (12 December 2026)
 
-- Spring Boot: **31 tests passed** (including local upload validation, rejected-video cleanup and local playback ownership/path checks).
-- Python worker: **11 tests passed**.
+- Spring Boot: **45 tests passed** (including fish lifecycle, ownership, upload validation/cleanup, quota and rate-limit checks).
+- Python worker: **17 tests passed**.
 - Frontend: app and Playwright TypeScript checks passed; Vite production build passed. Vite reports a non-blocking bundle-size warning for the BlobCursor chunk.
-- Playwright: **2/2 Chromium browser journeys passed** — new-account signup through tank creation, upload, mock result, video viewing and recycle-bin restore; duplicate registration rejection. The suite cleans up only its own synthetic data.
-- Docker Compose: API, PostgreSQL and mock worker built and started successfully; Flyway applied all five migrations to PostgreSQL 17.
+- Playwright: **4/4 Chromium browser journeys passed** — signup/session, tank setup, fish duplicate protection/rename/archive/name reuse/capacity, unsupported upload validation, video upload, mock result, original playback and recycle-bin restore. The suite cleans up only its own synthetic data.
+- Docker Compose: API, PostgreSQL and the PostgreSQL-polling worker built and started successfully; Flyway applied all six migrations to PostgreSQL 17.
 - HTTP smoke tests covered auth, tanks, fish, cross-user access, a synthetic MP4 upload, mock result retrieval, video playback/range requests, storage deletion/restore and quota accounting.
+
+Python worker tests: **17 passed**. The local API, worker and PostgreSQL integration has been exercised; Vite app build and both frontend/E2E type checks passed.
 
 This is local verification, not production deployment validation. R2, Vercel, Cloudflare API proxy and Playwright browser journeys against the deployed cloud stack remain unverified.
 

@@ -19,7 +19,8 @@ export default async function globalTeardown() {
   const query = `SELECT a.stored_filename
     FROM analyses a JOIN users u ON u.id = a.user_id
     WHERE u.email LIKE 'sundu-e2e-%@example.test'
-       OR u.email LIKE 'sundu-duplicate-%@example.test';`;
+       OR u.email LIKE 'sundu-duplicate-%@example.test'
+       OR u.email LIKE 'sundu-e2e-management-%@example.test';`;
 
   try {
     const output = docker(['exec', '-T', 'db', 'psql', '-A', '-t', '-q', '-U', 'sundu', '-d', 'sundu', '-c', query], true) as string;
@@ -35,7 +36,8 @@ export default async function globalTeardown() {
       'exec', '-T', 'db', 'psql', '-v', 'ON_ERROR_STOP=1', '-U', 'sundu', '-d', 'sundu',
       '-c', `DELETE FROM users
         WHERE email LIKE 'sundu-e2e-%@example.test'
-           OR email LIKE 'sundu-duplicate-%@example.test';`,
+           OR email LIKE 'sundu-duplicate-%@example.test'
+           OR email LIKE 'sundu-e2e-management-%@example.test';`,
     ]);
   } finally {
     rmSync(fixture, { force: true });

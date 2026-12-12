@@ -58,7 +58,7 @@ A top-view upload must not be scored using vertical-position, surface-time or bo
 | Object storage | Private Cloudflare R2 bucket (S3-compatible) | Original videos, annotated videos, crops and model artifacts |
 | Inference | ONNX Runtime CPU + OpenCV | Run the trained detector and video pipeline |
 | Tracking | ByteTrack | Assign stable per-video fish track IDs |
-| Local development | Docker Compose | PostgreSQL, Spring API and local FastAPI mock worker |
+| Local development | Docker Compose | PostgreSQL, Spring API and local Python PostgreSQL-polling worker |
 
 The repository remains one monorepo and one React application. The public website remains at /; the app stays under /app/*. Hosting is split into separate Cloudflare Pages and Vercel projects so their build and runtime settings remain independent.
 
@@ -314,7 +314,7 @@ Store production model artifacts in a private R2 model prefix (or a separate pri
 | DELETE | /api/videos/{id} | Move an owned clip to recycle bin |
 | POST | /api/videos/{id}/restore | Restore a clip before purge |
 
-These controllers and routes are present in the current working tree. On 11 December 2026, the local API was exercised against PostgreSQL 17 in GitHub Codespaces; the analysis-list and storage response mappers were also regression-tested for the tank foreign key. The local mock worker does not generate tracks/events/notifications because inference remains MOCK_NO_MODEL. Real R2 and cloud deployment integration remain unverified.
+These controllers and routes are present in the current working tree. On 12 December 2026, the local API was exercised against PostgreSQL 17 in GitHub Codespaces; the analysis-list and storage response mappers were regression-tested for the tank foreign key, and the broader browser journey covers the fish roster and upload flows. The local PostgreSQL-polling worker does not generate tracks/events/notifications because inference remains MOCK_NO_MODEL. Real R2 and cloud deployment integration remain unverified.
 
 Keep API responses documented with OpenAPI. Use one consistent error envelope and stable IDs.
 
@@ -326,15 +326,15 @@ Keep API responses documented with OpenAPI. Use one consistent error envelope an
 | --- | --- | --- |
 | Frontend | Vite dev server | Cloudflare Pages |
 | API | Spring Boot container on port 8080 | Vercel API Service container |
-| Worker | FastAPI HTTP mock service | Python Vercel Daemon |
-| Job dispatch | API posts to local /jobs mock endpoint | API writes a QUEUED row; Daemon claims it from PostgreSQL |
-| Expiry/purge | No automatic local object-purge daemon is wired into Compose; local test files remain in the Docker volume until manually removed/reset | Always-on Daemon cleans expired pending uploads and seven-day recycle-bin objects |
+| Worker | Python PostgreSQL-polling daemon with local-volume adapter | Python PostgreSQL-polling daemon with R2 adapter |
+| Job dispatch | API writes a QUEUED row; local daemon claims it from PostgreSQL | API writes a QUEUED row; daemon claims it from PostgreSQL |
+| Expiry/purge | Local daemon purges seven-day recycle-bin media; upload-intent expiry is only used in R2 mode | Daemon cleans expired pending uploads and seven-day recycle-bin objects |
 | Database | PostgreSQL Compose service + named volume | Managed PostgreSQL |
 | Media | Shared local Docker volume | Private Cloudflare R2 bucket |
 | Upload | Multipart API endpoint | Browser → presigned R2 PUT |
-| Environment | STORAGE_MODE=local, WORKER_MODE=http | STORAGE_MODE=r2, WORKER_MODE=daemon |
+| Environment | STORAGE_MODE=local, WORKER_MODE=daemon | STORAGE_MODE=r2, WORKER_MODE=daemon |
 
-The local FastAPI mock remains useful for contract tests and local end-to-end development. Production Daemons do not expose an HTTP worker endpoint; keep the processing core independent of the adapter so both modes can call the same inference code.
+The active local and future cloud worker use the same PostgreSQL-polling daemon with separate local-filesystem and R2 storage handling. The FastAPI service in backend/worker/main.py is retained only as a standalone test adapter and is not started by Compose.
 
 ---
 
@@ -400,45 +400,44 @@ Do not call the platform production-ready until this journey passes against depl
 
 ---
 
-## 13. Current implementation snapshot (11 December 2026)
+## 13. Current implementation snapshot (12 December 2026)
 
 This status reflects the code and local test results in the Sundu GitHub Codespace. It is not a claim that external services are deployed.
 
 **Implemented in the current working tree**
-- Spring Boot API with registration/login/logout, JWT HttpOnly cookie, CSRF, owner-scoped tanks and validation/error handling.
-- Flyway migrations V1–V5: users/tanks, analyses, R2/queue fields, fish/tracks/events/notifications, and bounded analysis attempts.
+- Spring Boot API with registration/login/logout, JWT HttpOnly cookie, CSRF, owner-scoped resources and validation/error handling.
+- Flyway migrations V1–V6: users/tanks, analyses, storage/queue fields, fish/tracks/events/notifications, bounded worker attempts, and active-only fish-name uniqueness.
 - Local multipart upload path for Docker Compose, authenticated local video streaming and frontend development-mode upload integration.
 - R2 upload-intent/complete flow, ffprobe video-stream validation, staged pending key, immutable final analysis key, and short-lived signed playback URLs.
-- Fish CRUD/archive, track listing, event listing/resolution, notifications/read state, storage overview, soft delete and restore.
-- Python Daemon with PostgreSQL connection pool, atomic claims, persisted retry count, stale-job recovery, expired-upload cleanup and seven-day recycle-bin purge.
-- Cloudflare Pages Function proxy and Vercel API Service/Daemon configuration.
+- Fish create/list/rename/archive with case-insensitive active-name uniqueness; fish registration, rename/archive and tank-capacity edits use a shared tank-row lock.
+- Track listing, event listing/resolution, notifications/read state, storage overview, soft delete and restore.
+- Python Daemon code for PostgreSQL claims, persisted retries, stale-job recovery, expired-upload cleanup, seven-day recycle-bin purge and model-independent result persistence.
+- Playwright browser coverage for signup/session cookies, tank setup, fish lifecycle, upload validation, mock-result review, original playback and recycle-bin restore.
 
 **Still incomplete / not verified**
-- Inference remains MOCK_NO_MODEL: no ONNX loading, fish detection, ByteTrack execution, behaviour scoring, annotated MP4 or crop generation. The worker now has model-independent persistence for tracks, events and notifications when a real result payload is supplied; empty mock results create no fabricated records.
-- The frontend has a typed API client. Development builds use the local multipart API; production builds retain direct R2 upload. Auth, tank/fish, local video, analysis, storage and mock result paths were exercised through local HTTP smoke tests. The deployed Pages app still cannot reach the backend because its API origin and cloud infrastructure are not configured.
-- PostgreSQL and R2 have not been provisioned or connected with real credentials.
-- Flyway V1–V5 were applied successfully to a fresh PostgreSQL 17 container in the Codespace. This is not a managed-cloud database test.
-- Vercel Service/Daemon and Cloudflare Pages Function have not been deployed and verified together.
-- Docker Compose built and started PostgreSQL 17, the Spring API and the local FastAPI mock worker in the Codespace.
-- Local multipart mode still uses process-local upload rate limiting. Production upload-intent mode uses a per-user PostgreSQL row lock and persisted upload count; add a shared limiter before running multiple API instances.
-- The overview now has tank edit/delete, fish add/rename/archive, care notes and per-fish event summaries. Detailed movement metrics and fish crops can only populate after the worker receives real model results.
-- Local Playwright coverage now passes 2/2 Chromium journeys for signup, tank creation, upload, mock-result review, playback and recycle-bin restore. Deployed-cloud Playwright coverage, Testcontainers/PostgreSQL integration coverage, Lighthouse mobile scoring and the cross-browser/device QA matrix remain to be run.
-- The backend is not yet production-ready; run the deployed end-to-end QA journey before public rollout.
+- Inference remains MOCK_NO_MODEL: no ONNX loading, fish detection, ByteTrack execution, calibrated behaviour scoring, annotated MP4 or crop generation.
+- The active local worker is the PostgreSQL-polling daemon configured for the shared Docker volume. The same daemon supports R2 mode, which is not deployed. Local processing checks the file; R2 processing checks object metadata. Both persist MOCK_NO_MODEL and do not decode frames or execute inference.
+- The worker persistence path maps a future fish[] payload into track rows, event rows and notifications. It does not automatically link tracks.fish_id to a user fish record; it stores NULL for that field at present.
+- The frontend has a typed API client. Development builds use local multipart upload; production builds retain direct-to-R2 upload intents. The local multipart upload and PostgreSQL-backed worker queue have been exercised end to end.
+- Real PostgreSQL outside the Codespace, Cloudflare R2, Vercel Service/Daemon and the Cloudflare Pages API proxy have not been provisioned or verified.
+- Local multipart quota checking and rate limiting are protected by a per-account, in-process lock and in-memory rolling window. This is suitable only for the single-instance local Compose setup. Production upload-intent mode uses a PostgreSQL account-row lock for quota/rate reservation; add a shared rate limiter before scaling API instances.
+- Local Playwright coverage does not replace deployed-cloud E2E, a broad cross-browser/device matrix, Lighthouse mobile scoring or real-model validation. These remain outstanding.
+- The backend is not yet production-ready; run deployed end-to-end QA and the real model pipeline validation before public rollout.
 
-**Latest local test evidence (11 December 2026)**
-- Frontend TypeScript check, Playwright TypeScript check and Vite production build pass; Vite emits a non-blocking BlobCursor chunk-size warning.
-- Spring: 31 tests passing.
-- Python worker: 11 tests passing.
-- Playwright: 2/2 Chromium E2E journeys passing; its teardown removes only test-generated accounts and files.
-- Docker Compose configuration and image builds pass; all three local services started.
-- Flyway V1–V5 applied to local PostgreSQL 17.
-- Local HTTP smoke tests passed for auth, tanks/fish, cross-user access, synthetic MP4 upload, mock job/result retrieval, original-video playback including a byte-range request, storage recycle/restore and quota accounting. Playwright verified the corresponding user flow through Chromium and exposed/fixed stale CSRF-token reuse after registration.
-- Real R2, Vercel, Cloudflare API proxy and model integration: not run.
+**Latest local test evidence (12 December 2026)**
+- Spring Boot: 45 tests passing.
+- Python worker: 17 tests passing.
+- Playwright: 4/4 Chromium E2E journeys passing, including fish roster lifecycle and unsupported upload validation. Teardown removed only generated E2E users and their local video files.
+- Frontend TypeScript check, Playwright TypeScript check and Vite production build pass. Vite emits a non-blocking BlobCursor chunk-size warning (502.35 kB before gzip).
+- Docker Compose built and started PostgreSQL 17, the Spring API and local PostgreSQL-polling worker.
+- Flyway V1–V6 applied successfully to local PostgreSQL 17; the active-only fish-name partial unique index was confirmed in PostgreSQL.
+- Local HTTP/browser flows cover registration/session, tanks/fish, cross-user ownership checks, synthetic video upload, mock job/result retrieval, original video playback, storage recycle/restore and frontend upload rejection.
+- Python daemon persistence tests cover model-result mapping into tracks, events and notifications without fabricating those records for an empty mock result.
+- Real R2, managed-cloud database, Vercel, Cloudflare API proxy, deployed-cloud E2E and actual model inference: not run.
 
-The local-first fixes and verification updates from 11 December 2026 are currently uncommitted on the Codespace feature branch `backend/local-first`. They have not been pushed. The cloud deployment remains a deferred target and is not represented as active infrastructure.
+The original local-first test and hardening work is pushed on backend/local-first (commit 4bb8959). The second hardening pass is being developed separately on backend/edge-hardening; its current changes are not committed or pushed. The cloud deployment remains deferred.
 
 ---
-
 ## 14. Hosting and platform references
 
 Checked on 3 December 2026:

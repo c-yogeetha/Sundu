@@ -23,7 +23,13 @@ class FakeCursor:
 
     def execute(self, statement, params=None):
         self.connection.statements.append((statement, params))
-        self.rowcount = 1 if "DELETE FROM analyses" in statement else 0
+        self.rowcount = 1 if (
+            "DELETE FROM analyses" in statement
+            or "SET status = 'RUNNING'" in statement
+        ) else 0
+
+    def fetchone(self):
+        return self.connection.one
 
     def fetchall(self):
         return self.connection.rows
@@ -33,6 +39,7 @@ class FakeConnection:
     def __init__(self, rows, statements):
         self.rows = rows
         self.statements = statements
+        self.one = None
 
     def __enter__(self):
         return self
@@ -45,6 +52,10 @@ class FakeConnection:
 
     def execute(self, statement, params=None):
         self.statements.append((statement, params))
+        return self
+
+    def fetchone(self):
+        return {"status": getattr(self, "status", "RUNNING")}
 
 
 class FakeS3:
@@ -237,3 +248,136 @@ def test_persist_result_does_not_create_fabricated_records_for_empty_mock_result
     assert not any("INSERT INTO stress_events" in statement for statement in sql)
     assert not any("INSERT INTO notifications" in statement for statement in sql)
     assert any("SET status = 'DONE'" in statement for statement in sql)
+    assert [statement for statement in sql if statement.startswith("DELETE FROM")] == [
+        "DELETE FROM notifications WHERE analysis_id = %s",
+        "DELETE FROM stress_events WHERE analysis_id = %s",
+        "DELETE FROM tracks WHERE analysis_id = %s",
+    ]
+
+
+def test_local_worker_processes_video_from_shared_volume_without_r2(monkeypatch, tmp_path):
+    video = tmp_path / "video-1.webm"
+    video.write_bytes(b"sample video bytes")
+    captured = {}
+    monkeypatch.setattr(worker_daemon, "STORAGE_MODE", "local")
+    monkeypatch.setattr(worker_daemon, "LOCAL_STORAGE_ROOT", str(tmp_path))
+    monkeypatch.setattr(worker_daemon, "mark_progress", lambda job_id, value: captured.update(progress=value))
+    monkeypatch.setattr(worker_daemon, "persist_result", lambda job, result: captured.update(result=result))
+    job = {
+        "id": uuid4(),
+        "stored_filename": video.name,
+        "duration_seconds": 8.5,
+        "view_type": "side",
+    }
+
+    worker_daemon.process_local_mock(job)
+
+    assert captured["progress"] == 40
+    assert captured["result"]["mode"] == "MOCK_NO_MODEL"
+    assert captured["result"]["durationSec"] == 8.5
+    assert captured["result"]["fish"] == []
+
+
+def test_local_object_path_rejects_path_traversal_and_symlink_escape(monkeypatch, tmp_path):
+    root = tmp_path / "storage"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / "escape").symlink_to(outside, target_is_directory=True)
+    monkeypatch.setattr(worker_daemon, "LOCAL_STORAGE_ROOT", str(root))
+
+    import pytest
+    with pytest.raises(ValueError):
+        worker_daemon.local_object_path("../outside/secret.mp4")
+    with pytest.raises(ValueError):
+        worker_daemon.local_object_path("escape/secret.mp4")
+
+
+def test_local_recycle_bin_cleanup_removes_local_object_before_database_row(monkeypatch, tmp_path):
+    analysis_id = uuid4()
+    (tmp_path / "original.mp4").write_bytes(b"video")
+    rows = [{
+        "id": analysis_id,
+        "stored_filename": "original.mp4",
+        "annotated_object_key": None,
+    }]
+    statements = []
+    monkeypatch.setattr(worker_daemon, "STORAGE_MODE", "local")
+    monkeypatch.setattr(worker_daemon, "LOCAL_STORAGE_ROOT", str(tmp_path))
+    monkeypatch.setattr(worker_daemon, "connect", lambda: FakeConnection(rows, statements))
+
+    worker_daemon.cleanup_recycle_bin()
+
+    assert not (tmp_path / "original.mp4").exists()
+    assert any("DELETE FROM analyses" in statement for statement, _ in statements)
+
+
+def test_result_is_not_persisted_after_analysis_moves_to_recycle_bin(monkeypatch):
+    statements = []
+    connection = FakeConnection([], statements)
+    connection.status = "DELETED"
+    monkeypatch.setattr(worker_daemon, "connect", lambda: connection)
+    job = {
+        "id": uuid4(),
+        "user_id": uuid4(),
+        "tank_id": uuid4(),
+        "duration_seconds": 10.0,
+    }
+
+    worker_daemon.persist_result(job, {
+        "mode": "MOCK_NO_MODEL",
+        "durationSec": 10.0,
+        "viewType": "side",
+        "fish": [],
+        "warnings": ["No detection performed"],
+    })
+
+    assert len(statements) == 1
+    assert "SELECT status FROM analyses" in statements[0][0]
+
+
+def test_claim_one_uses_postgres_row_lock_and_persists_attempt_increment(monkeypatch):
+    analysis_id = uuid4()
+    queued = {
+        "id": analysis_id,
+        "user_id": uuid4(),
+        "tank_id": uuid4(),
+        "stored_filename": "clip-1.webm",
+        "view_type": "side",
+        "duration_seconds": 12.0,
+        "attempt_count": 0,
+        "tank_name": "Main tank",
+        "fish_count": 2,
+    }
+    statements = []
+    connection = FakeConnection([], statements)
+    connection.one = queued
+    monkeypatch.setattr(worker_daemon, "connect", lambda: connection)
+
+    claimed = worker_daemon.claim_one()
+
+    assert claimed["id"] == analysis_id
+    assert claimed["attempt_count"] == 1
+    sql = [statement for statement, _ in statements]
+    assert any("FOR UPDATE OF a SKIP LOCKED" in statement for statement in sql)
+    assert any("attempt_count = attempt_count + 1" in statement for statement in sql)
+
+
+def test_local_recycle_bin_cleanup_retains_database_record_when_path_is_unsafe(monkeypatch, tmp_path):
+    analysis_id = uuid4()
+    outside = tmp_path.parent / "do-not-delete.mp4"
+    outside.write_bytes(b"keep")
+    rows = [{
+        "id": analysis_id,
+        "stored_filename": "../do-not-delete.mp4",
+        "annotated_object_key": None,
+    }]
+    statements = []
+    monkeypatch.setattr(worker_daemon, "STORAGE_MODE", "local")
+    monkeypatch.setattr(worker_daemon, "LOCAL_STORAGE_ROOT", str(tmp_path))
+    monkeypatch.setattr(worker_daemon, "connect", lambda: FakeConnection(rows, statements))
+
+    worker_daemon.cleanup_recycle_bin()
+
+    assert outside.is_file()
+    assert not any("DELETE FROM analyses" in statement for statement, _ in statements)

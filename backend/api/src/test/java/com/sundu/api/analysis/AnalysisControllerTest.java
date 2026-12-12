@@ -173,6 +173,117 @@ class AnalysisControllerTest {
         assertEquals(HttpStatus.NOT_FOUND, pathError.getStatusCode());
     }
 
+
+    @Test
+    void rejectsFishNameLongerThanTheDatabaseColumnBeforeWritingVideo(@TempDir Path storageRoot) throws Exception {
+        AnalysisController api = controller(storageRoot);
+        MockMultipartFile video = new MockMultipartFile("file", "clip.mp4", "video/mp4", new byte[]{1, 2, 3});
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> api.upload(video, tank.id.toString(), "side", "F".repeat(81), "false", authentication));
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        try (var files = Files.list(storageRoot)) {
+            assertEquals(0, files.count());
+        }
+        verifyNoInteractions(tanks, users, analyses, videoProbe);
+    }
+
+    @Test
+    void rejectsMalformedSeenBeforeValueInsteadOfSilentlyTreatingItAsFalse(@TempDir Path storageRoot) throws Exception {
+        AnalysisController api = controller(storageRoot);
+        MockMultipartFile video = new MockMultipartFile("file", "clip.mp4", "video/mp4", new byte[]{1, 2, 3});
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> api.upload(video, tank.id.toString(), "side", null, "sometimes", authentication));
+
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatusCode());
+        try (var files = Files.list(storageRoot)) {
+            assertEquals(0, files.count());
+        }
+        verifyNoInteractions(tanks, users, analyses, videoProbe);
+    }
+
+    @Test
+    void sanitizesOriginalClientFilenameBeforePersistingIt(@TempDir Path storageRoot) throws Exception {
+        when(tanks.findByIdAndUserId(tank.id, owner.id)).thenReturn(Optional.of(tank));
+        when(analyses.sumFileSizeBytesByUserId(owner.id)).thenReturn(0L);
+        when(users.findById(owner.id)).thenReturn(Optional.of(owner));
+        when(videoProbe.probeDuration(any(Path.class))).thenReturn(new BigDecimal("2.0"));
+        when(analyses.save(any(Analysis.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        MockMultipartFile video = new MockMultipartFile("file", "..\\\\private-name.mp4", "video/mp4", new byte[]{1, 2, 3});
+
+        controller(storageRoot).upload(video, tank.id.toString(), "side", "  Sundu  ", "true", authentication);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(Analysis.class);
+        verify(analyses, atLeastOnce()).save(captor.capture());
+        assertEquals("private-name.mp4", captor.getAllValues().get(0).originalFilename);
+        assertEquals("Sundu", captor.getAllValues().get(0).fishName);
+        assertTrue(captor.getAllValues().get(0).seenBefore);
+    }
+
+    @Test
+    void removesStoredVideoWhenAnalysisPersistenceFails(@TempDir Path storageRoot) throws Exception {
+        when(tanks.findByIdAndUserId(tank.id, owner.id)).thenReturn(Optional.of(tank));
+        when(analyses.sumFileSizeBytesByUserId(owner.id)).thenReturn(0L);
+        when(users.findById(owner.id)).thenReturn(Optional.of(owner));
+        when(videoProbe.probeDuration(any(Path.class))).thenReturn(new BigDecimal("2.0"));
+        when(analyses.save(any(Analysis.class))).thenThrow(new IllegalStateException("database unavailable"));
+        MockMultipartFile video = new MockMultipartFile("file", "clip.mp4", "video/mp4", new byte[]{1, 2, 3});
+
+        assertThrows(IllegalStateException.class,
+                () -> controller(storageRoot).upload(video, tank.id.toString(), "side", null, null, authentication));
+
+        try (var files = Files.list(storageRoot)) {
+            assertEquals(0, files.count(), "database persistence failure must not orphan a local video");
+        }
+    }
+
+
+    @Test
+    void rejectsUploadWhenAccountQuotaIsAlreadyExhausted(@TempDir Path storageRoot) throws Exception {
+        when(tanks.findByIdAndUserId(tank.id, owner.id)).thenReturn(Optional.of(tank));
+        when(analyses.sumFileSizeBytesByUserId(owner.id)).thenReturn(524_288_000L);
+        MockMultipartFile video = new MockMultipartFile("file", "clip.mp4", "video/mp4", new byte[]{1, 2, 3});
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> controller(storageRoot).upload(video, tank.id.toString(), "side", null, null, authentication));
+
+        assertEquals(HttpStatus.INSUFFICIENT_STORAGE, error.getStatusCode());
+        try (var files = Files.list(storageRoot)) {
+            assertEquals(0, files.count());
+        }
+        verify(analyses, never()).save(any(Analysis.class));
+        verifyNoInteractions(videoProbe, users);
+    }
+
+    @Test
+    void localMultipartRouteEnforcesFiveUploadsPerTenMinutes(@TempDir Path storageRoot) throws Exception {
+        when(tanks.findByIdAndUserId(tank.id, owner.id)).thenReturn(Optional.of(tank));
+        when(analyses.sumFileSizeBytesByUserId(owner.id)).thenReturn(0L);
+        when(users.findById(owner.id)).thenReturn(Optional.of(owner));
+        when(videoProbe.probeDuration(any(Path.class))).thenReturn(new BigDecimal("2.0"));
+        when(analyses.save(any(Analysis.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        AnalysisController api = controller(storageRoot);
+
+        for (int index = 0; index < 5; index++) {
+            MockMultipartFile video = new MockMultipartFile(
+                    "file", "clip-" + index + ".mp4", "video/mp4", new byte[]{1, 2, 3}
+            );
+            var response = api.upload(video, tank.id.toString(), "side", null, null, authentication);
+            assertEquals(HttpStatus.ACCEPTED, response.getStatusCode());
+        }
+
+        MockMultipartFile sixth = new MockMultipartFile("file", "clip-6.mp4", "video/mp4", new byte[]{1, 2, 3});
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> api.upload(sixth, tank.id.toString(), "side", null, null, authentication));
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, error.getStatusCode());
+        try (var files = Files.list(storageRoot)) {
+            assertEquals(5, files.count());
+        }
+    }
+
     private AnalysisController controller(Path storageRoot) {
         return new AnalysisController(analyses, tanks, users, new ObjectMapper(), videoProbe,
                 storageRoot.toString(), 524_288_000L, "http://localhost:8001", "http", "local");

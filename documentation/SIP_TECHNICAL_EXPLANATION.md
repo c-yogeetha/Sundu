@@ -1,10 +1,10 @@
 # Sundu — SIP Technical Explanation and Architecture FAQ
 
-**Prepared:** 11 December 2026
+**Prepared:** 12 December 2026
 **Repository:** [c-yogeetha/Sundu](https://github.com/c-yogeetha/Sundu)
 **Purpose:** A plain-language but technically accurate reference for SIP reviews, project demonstrations and implementation decisions.
 
-> **Status warning:** This document describes the code and the intended architecture at the date above. It does not claim that the live backend, PostgreSQL, Cloudflare R2 or real AI inference are already deployed. The current worker is explicitly in `MOCK_NO_MODEL` mode.
+> **Status warning:** This document describes the code and the intended architecture as of 12 December 2026. It does not claim that the live backend, PostgreSQL, Cloudflare R2 or real AI inference are already deployed. The current worker is explicitly in `MOCK_NO_MODEL` mode.
 
 ## 1. Sundu in one minute
 
@@ -94,14 +94,14 @@ There is no extra “AI server” required just because the worker runs AI infer
 
 If the selected hosting provider cannot provide sufficient CPU/RAM, the worker can later move to a dedicated compute host without rewriting the frontend or the main API.
 
-## 4. Why the backend is not connected yet
+## 4. What is locally connected and what still needs external setup
 
-The backend code and a live, integrated backend are two different things.
+The backend is integrated locally in GitHub Codespaces. A deployed cloud backend is a separate step: local integration has been tested against PostgreSQL 17 and the Python PostgreSQL-polling worker, but external credentials and cloud services are not configured.
 
 ### Implemented in the repository
 
 - Spring Boot API foundation: authentication, tanks, fish records, upload intents, analysis records, storage endpoints and related controllers.
-- PostgreSQL schema migrations V1–V5.
+- PostgreSQL schema migrations V1–V6.
 - Python job-polling Daemon and job recovery code.
 - Cloudflare R2 storage adapter and presigned-upload flow.
 - Typed frontend API client and frontend integration with those API routes.
@@ -122,7 +122,7 @@ The public Pages website currently returns HTTP 503 for `/api/auth/csrf` because
 
 ### Why a full integration test has not been possible in the current workspace
 
-On 11 December 2026, the local end-to-end HTTP path was exercised in GitHub Codespaces using Docker Compose, PostgreSQL 17, the Spring API and the FastAPI mock worker. Flyway V1–V5 applied successfully. Registration/login, tank/fish operations, cross-user checks, synthetic MP4 upload, ffprobe validation, mock result retrieval, local video streaming/range requests, and recycle-bin delete/restore were tested. No live R2 bucket or cloud deployment credentials are configured, so the direct-to-R2 and production Daemon paths remain unverified.
+On 12 December 2026, the local end-to-end path was exercised in GitHub Codespaces using Docker Compose, PostgreSQL 17, the Spring API and the PostgreSQL-polling Python worker. Flyway V1–V6 applied successfully. Registration/login, tank/fish lifecycle and ownership, synthetic WebM upload, video validation, mock result retrieval, local video playback, and recycle-bin delete/restore were tested. The 45 Java tests, 17 Python tests and 4 Chromium browser journeys passed. No live R2 bucket or cloud deployment credentials are configured, so the direct-to-R2 and production Daemon paths remain unverified.
 
 The local mock journey is integration-tested at the HTTP/database level. The cloud journey remains separate:
 register -> login -> create tank -> upload bytes to R2 -> verify/queue video -> production Daemon claims it -> result is saved -> deployed frontend reads result.
@@ -196,14 +196,14 @@ The database row points to the object. It does not contain the full video bytes 
 
 No. R2 stores and returns the video bytes. The Python worker does the processing.
 
-The worker:
-1. Reads the object from R2.
-2. Downloads it to temporary worker storage.
-3. Decodes and processes the video.
-4. Uploads generated output media back to R2.
-5. Saves result metadata and status in PostgreSQL.
+The planned real-inference path is:
+1. Read the original object from R2.
+2. Download it to temporary worker storage.
+3. Decode and process the video with the validated model and behaviour rules.
+4. Upload generated output media back to R2.
+5. Save result metadata and status in PostgreSQL.
 
-In this design, the worker's local filesystem is temporary. PostgreSQL and R2 are the durable sources of truth.
+That is not what the worker does today. The current production Daemon checks the R2 object's metadata and persists a MOCK_NO_MODEL result; it does not download or decode frames. The local Python worker also returns MOCK_NO_MODEL, but now claims jobs from PostgreSQL and stores job state there rather than in process memory. The R2 storage mode remains the intended deployed production path and has not been verified.
 
 ### Does R2 have limits or costs?
 
@@ -449,6 +449,8 @@ The worker can calculate measurements such as:
 Versioned rules interpret those measurements and produce possible behaviour indicators. They should include thresholds, units, camera-view constraints and rationale.
 
 YOLO detects fish. ByteTrack tracks fish. Behaviour rules interpret measured movement. None of those components, by themselves, proves a veterinary diagnosis.
+
+For the exact current local HTTP request, production daemon inputs, result JSON fields and object-key rules, see the [ML Integration Contract](./ML_INTEGRATION_CONTRACT.md).
 
 ## 10. Flyway and database schema changes
 

@@ -21,24 +21,41 @@ logging.basicConfig(
 log = logging.getLogger("sundu-worker")
 
 DATABASE_URL = os.environ["DATABASE_URL"]
-R2_ENDPOINT = os.environ["R2_ENDPOINT"]
-R2_ACCESS_KEY_ID = os.environ["R2_ACCESS_KEY_ID"]
-R2_SECRET_ACCESS_KEY = os.environ["R2_SECRET_ACCESS_KEY"]
-R2_BUCKET = os.environ["R2_BUCKET"]
+STORAGE_MODE = os.getenv("STORAGE_MODE", "r2").strip().lower()
+LOCAL_STORAGE_ROOT = os.getenv("LOCAL_STORAGE_ROOT", "/storage")
+R2_ENDPOINT = os.getenv("R2_ENDPOINT", "")
+R2_ACCESS_KEY_ID = os.getenv("R2_ACCESS_KEY_ID", "")
+R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
+R2_BUCKET = os.getenv("R2_BUCKET", "")
 R2_REGION = os.getenv("R2_REGION", "auto")
 POLL_SECONDS = max(1, int(os.getenv("WORKER_POLL_SECONDS", "3")))
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "2")))
 DB_POOL_MIN = max(1, int(os.getenv("WORKER_DB_POOL_MIN", "1")))
 DB_POOL_MAX = max(DB_POOL_MIN, int(os.getenv("WORKER_DB_POOL_MAX", "2")))
 
-s3 = boto3.client(
-    "s3",
-    endpoint_url=R2_ENDPOINT,
-    region_name=R2_REGION,
-    aws_access_key_id=R2_ACCESS_KEY_ID,
-    aws_secret_access_key=R2_SECRET_ACCESS_KEY,
-    config=Config(signature_version="s3v4", retries={"max_attempts": 3}),
-)
+if STORAGE_MODE not in {"local", "r2"}:
+    raise ValueError("STORAGE_MODE must be either local or r2")
+
+s3 = None
+if STORAGE_MODE == "r2":
+    missing_r2 = [
+        name for name, value in {
+            "R2_ENDPOINT": R2_ENDPOINT,
+            "R2_ACCESS_KEY_ID": R2_ACCESS_KEY_ID,
+            "R2_SECRET_ACCESS_KEY": R2_SECRET_ACCESS_KEY,
+            "R2_BUCKET": R2_BUCKET,
+        }.items() if not value
+    ]
+    if missing_r2:
+        raise RuntimeError("Missing required R2 worker settings: " + ", ".join(missing_r2))
+    s3 = boto3.client(
+        "s3",
+        endpoint_url=R2_ENDPOINT,
+        region_name=R2_REGION,
+        aws_access_key_id=R2_ACCESS_KEY_ID,
+        aws_secret_access_key=R2_SECRET_ACCESS_KEY,
+        config=Config(signature_version="s3v4", retries={"max_attempts": 3}),
+    )
 
 running = True
 
@@ -141,6 +158,19 @@ def persist_result(job: dict[str, Any], result: dict[str, Any]) -> None:
     job_id = str(job["id"])
     duration = float(result.get("durationSec") or job.get("duration_seconds") or 0)
     with connect() as conn:
+        current = conn.execute(
+            "SELECT status FROM analyses WHERE id = %s FOR UPDATE",
+            (job_id,),
+        ).fetchone()
+        if not current or current["status"] != "RUNNING":
+            log.info("Skipping result persistence for analysis %s because it is no longer RUNNING", job_id)
+            return
+
+        # A crashed attempt cannot leave stale partial child rows if the job is retried.
+        conn.execute("DELETE FROM notifications WHERE analysis_id = %s", (job_id,))
+        conn.execute("DELETE FROM stress_events WHERE analysis_id = %s", (job_id,))
+        conn.execute("DELETE FROM tracks WHERE analysis_id = %s", (job_id,))
+
         for index, fish in enumerate(result.get("fish") or [], start=1):
             label = str(fish.get("id") or fish.get("trackLabel") or ("Fish_" + str(index)))[:80]
             metrics = fish.get("metrics") or {}
@@ -214,6 +244,37 @@ def process_mock(job: dict[str, Any]) -> None:
     log.info("Analysis %s completed in MOCK_NO_MODEL mode (%s bytes)", job_id, actual_size)
 
 
+def local_object_path(object_key: str) -> Any:
+    # Resolve local object keys without traversal or symlink escape.
+    from pathlib import Path
+
+    root = Path(LOCAL_STORAGE_ROOT).resolve()
+    candidate = (root / object_key).resolve()
+    if candidate == root or not candidate.is_relative_to(root):
+        raise ValueError("Invalid local storage object key")
+    return candidate
+
+
+def process_local_mock(job: dict[str, Any]) -> None:
+    # Process a local video from the shared Docker volume and persist a mock result.
+    job_id = str(job["id"])
+    path = local_object_path(str(job["stored_filename"]))
+    if not path.is_file():
+        raise FileNotFoundError("Uploaded video file is missing from local storage")
+    actual_size = path.stat().st_size
+    if actual_size <= 0:
+        raise ValueError("Uploaded video object is empty")
+    mark_progress(job_id, 40)
+
+    # Deliberately no detection until the validated model artifact is integrated.
+    result = mock_result(
+        float(job["duration_seconds"]) if job["duration_seconds"] is not None else None,
+        str(job["view_type"]),
+    )
+    persist_result(job, result)
+    log.info("Analysis %s completed in MOCK_NO_MODEL mode (%s bytes)", job_id, actual_size)
+
+
 def mark_failed(job_id: str, message: str) -> None:
     with connect() as conn:
         conn.execute(
@@ -230,7 +291,10 @@ def process(job: dict[str, Any]) -> None:
     job_id = str(job["id"])
     attempt = int(job["attempt_count"])
     try:
-        process_mock(job)
+        if STORAGE_MODE == "local":
+            process_local_mock(job)
+        else:
+            process_mock(job)
     except Exception:
         log.exception("Job %s failed on persisted attempt %s/%s", job_id, attempt, MAX_ATTEMPTS)
         if attempt < MAX_ATTEMPTS:
@@ -312,7 +376,43 @@ def cleanup_expired_uploads() -> None:
 
 
 def cleanup_recycle_bin() -> None:
-    """Permanently delete expired recycle-bin media and then its database row."""
+    # Delete local media under the row lock so concurrent restores cannot race a purge.
+    if STORAGE_MODE == "local":
+        with connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, stored_filename, annotated_object_key
+                      FROM analyses
+                     WHERE status = 'DELETED'
+                       AND purge_at IS NOT NULL
+                       AND purge_at <= now()
+                     ORDER BY purge_at ASC
+                     FOR UPDATE SKIP LOCKED
+                     LIMIT 10
+                    """
+                )
+                for row in cur.fetchall():
+                    keys = [row["stored_filename"]]
+                    if row["annotated_object_key"]:
+                        keys.append(row["annotated_object_key"])
+                    try:
+                        for key in keys:
+                            local_object_path(str(key)).unlink(missing_ok=True)
+                    except Exception:
+                        log.exception("Could not purge local recycle-bin media for %s", row["id"])
+                        continue
+                    cur.execute(
+                        """
+                        DELETE FROM analyses
+                         WHERE id = %s AND status = 'DELETED' AND purge_at <= now()
+                        """,
+                        (row["id"],),
+                    )
+                    if cur.rowcount == 1:
+                        log.info("Permanently purged local video analysis %s", row["id"])
+        return
+
     with connect() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -357,14 +457,15 @@ def cleanup_recycle_bin() -> None:
 
 def main() -> None:
     global _database_pool
-    log.info("Sundu inference daemon started; model mode is MOCK_NO_MODEL")
+    log.info("Sundu inference daemon started (storage=%s, model=MOCK_NO_MODEL)", STORAGE_MODE)
     last_cleanup = 0.0
     try:
         while running:
             try:
                 now = time.monotonic()
                 if now - last_cleanup >= 60:
-                    cleanup_expired_uploads()
+                    if STORAGE_MODE == "r2":
+                        cleanup_expired_uploads()
                     cleanup_recycle_bin()
                     last_cleanup = now
                 job = claim_one()
