@@ -41,7 +41,7 @@ The following checks were run against the current release candidate (`backend/ed
 | Docker Compose YAML/config validation | **Passed** |
 | `git diff --check` | **Passed** |
 
-The current execution host did not expose a Docker daemon, so a fresh Docker image build and the Docker-backed Playwright journeys could not be run here. The repository now has a GitHub Actions workflow that runs those browser journeys against a real Compose stack on pull requests and pushes to `main` or `backend/edge-hardening`. Check the PR's Actions tab for the result before treating the browser-level suite as verified for this revision.
+The Docker-backed Playwright run initially exposed a CORS mismatch: the browser tests use `http://127.0.0.1:5173`, while the Compose API default allowed only `http://localhost:5173`. The Compose default is now aligned with the test origin. The updated pull request CI run must pass before the browser-level suite is considered verified. See the linked Actions run for the result.
 
 ## Hosted deployment status
 
