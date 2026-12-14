@@ -12,6 +12,9 @@ export type StorageOverview = { quotaBytes: number; usedBytes: number; activeByt
 export type FishUploadOptions = { tankId: string; viewType: 'side' | 'top'; fishName?: string; seenBefore: boolean };
 type UploadProgress = (percent: number) => void;
 
+const API_BASE_URL = (import.meta.env.VITE_API_ORIGIN || '').replace(/\/$/, '');
+const apiUrl = (path: string) => `${API_BASE_URL}${path}`;
+
 function putVideo(url: string, file: File, headers: Record<string, string>, onProgress?: UploadProgress) {
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -36,7 +39,7 @@ async function uploadLocalVideo(file: File, options: FishUploadOptions, onProgre
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', '/api/analyses');
+    xhr.open('POST', apiUrl('/api/analyses'));
     xhr.withCredentials = true;
     xhr.setRequestHeader('X-XSRF-TOKEN', token);
     xhr.upload.onprogress = event => {
@@ -72,7 +75,7 @@ export class ApiError extends Error {
 
 async function getCsrf(): Promise<string> {
   if (csrfToken) return csrfToken;
-  const response = await fetch('/api/auth/csrf', { credentials: 'include' });
+  const response = await fetch(apiUrl('/api/auth/csrf'), { credentials: 'include' });
   if (!response.ok) throw new ApiError(response.status, 'Could not initialise a secure session.');
   const body = await response.json() as { token: string };
   csrfToken = body.token;
@@ -87,7 +90,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const unsafeMethod = !['GET', 'HEAD', 'OPTIONS'].includes(method);
   let response: Response;
   try {
-    response = await fetch(path, { ...init, method, headers, credentials: 'include' });
+    response = await fetch(apiUrl(path), { ...init, method, headers, credentials: 'include' });
   } finally {
     // Reset on success and network failure. Spring can expire/rotate the XSRF cookie
     // during an unsafe request, so never reuse its token for the next write.

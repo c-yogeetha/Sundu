@@ -60,3 +60,24 @@ Install the browser and its Linux dependencies once per Codespace with `sudo npx
 ## AI and product limitations
 
 Sundu analyses uploaded video clips only; it does not monitor a live camera and does not provide veterinary diagnosis. The model pipeline is intentionally left for the user to train and integrate. Until a validated model and inference pipeline are connected and evaluated, the worker must not create detections, tracks, stress scores, behaviour events, annotated videos or crops. `MOCK_NO_MODEL` is the truthful result.
+
+## Hosted deployment (Render + Neon)
+
+The production deployment definition is in `render.yaml`. It targets the
+`backend/edge-hardening` branch and defines the static React frontend, Spring
+API, and PostgreSQL-polling Python worker. Neon PostgreSQL and its private
+`sundu-videos` object-storage bucket are managed separately in the Singapore
+region; the application uses the existing S3-compatible storage adapter.
+
+Required secrets are supplied through the Render Dashboard / Blueprint sync,
+not committed to Git:
+- API: `DATABASE_USER`, `DATABASE_PASSWORD`, `R2_ACCESS_KEY_ID`,
+  `R2_SECRET_ACCESS_KEY`
+- Worker: `DATABASE_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
+
+The API uses `JDBC_DATABASE_URL`, Flyway migrations, secure cookies, and an
+exact frontend CORS origin. The frontend build uses `VITE_API_ORIGIN` so
+browser API requests go to the API service instead of assuming a same-origin
+deployment. The worker requires a continuously running background-worker
+instance; Render's smallest worker plan is paid. Do not approve the Blueprint
+until its plan and monthly cost have been reviewed.

@@ -1,0 +1,81 @@
+services:
+  - type: web
+    name: sundu-client
+    runtime: static
+    branch: backend/edge-hardening
+    rootDir: .
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    autoDeployTrigger: commit
+    envVars:
+      - key: VITE_API_ORIGIN
+        value: https://sundu-api.onrender.com
+
+  - type: web
+    name: sundu-api
+    runtime: docker
+    branch: backend/edge-hardening
+    region: singapore
+    plan: free
+    dockerContext: backend/api
+    dockerfilePath: backend/api/Dockerfile
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: JDBC_DATABASE_URL
+        value: jdbc:postgresql://ep-plain-breeze-biw6v90j.c-5.ap-southeast-1.aws.neon.tech/sundu?sslmode=require
+      - key: DATABASE_USER
+        sync: false
+      - key: DATABASE_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SUNDU_FRONTEND_ORIGIN
+        value: https://sundu-client.onrender.com
+      - key: STORAGE_MODE
+        value: r2
+      - key: R2_ENDPOINT
+        value: https://br-proud-waterfall-bioypd0f.storage.c-5.ap-southeast-1.aws.neon.tech
+      - key: R2_REGION
+        value: ap-southeast-1
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        value: sundu-videos
+      - key: WORKER_MODE
+        value: daemon
+      - key: STORAGE_QUOTA_BYTES
+        value: "524288000"
+
+  - type: worker
+    name: sundu-worker
+    runtime: docker
+    branch: backend/edge-hardening
+    region: singapore
+    plan: 0.5c-512mb
+    dockerContext: backend/worker
+    dockerfilePath: backend/worker/Dockerfile
+    autoDeployTrigger: commit
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: STORAGE_MODE
+        value: r2
+      - key: R2_ENDPOINT
+        value: https://br-proud-waterfall-bioypd0f.storage.c-5.ap-southeast-1.aws.neon.tech
+      - key: R2_REGION
+        value: ap-southeast-1
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        value: sundu-videos
+      - key: WORKER_POLL_SECONDS
+        value: "3"
+      - key: WORKER_MAX_ATTEMPTS
+        value: "2"
