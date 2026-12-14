@@ -1,21 +1,6 @@
 services:
-  # React/Vite is served as static files by Render's free CDN hosting.
-  - type: web
-    name: sundu-client
-    runtime: static
-    branch: main
-    buildCommand: npm ci && npm run build
-    staticPublishPath: ./dist
-    autoDeployTrigger: checksPass
-    envVars:
-      - key: VITE_API_ORIGIN
-        fromService:
-          name: sundu-api
-          type: web
-          envVarKey: RENDER_EXTERNAL_URL
-
-  # One free web instance hosts Spring Boot and supervises the Python queue
-  # consumer as a child process. This avoids Render's paid worker service type.
+  # The public frontend already runs on Cloudflare Pages. This Blueprint only
+  # provisions the free API service; it must not create a duplicate frontend.
   - type: web
     name: sundu-api
     runtime: docker
@@ -44,10 +29,7 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: SUNDU_FRONTEND_ORIGIN
-        fromService:
-          name: sundu-client
-          type: web
-          envVarKey: RENDER_EXTERNAL_URL
+        value: https://sundu-8g0.pages.dev
       - key: STORAGE_MODE
         value: r2
       - key: R2_ENDPOINT

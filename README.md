@@ -45,18 +45,18 @@ The current execution host did not expose a Docker daemon, so a fresh Docker ima
 
 ## Hosted deployment status
 
-**Sundu is not deployed to Render yet. There are no verified public frontend or backend URLs to publish.** The Render workspace currently has no Sundu services, and the `sundu-production` Blueprint has not had its first sync approved. Do not use guessed `onrender.com` addresses from earlier configuration attempts.
+The React frontend is already published on Cloudflare Pages:
 
-- **Frontend:** not deployed; public URL pending Render's first successful sync.
-- **Backend API:** not deployed; public URL pending Render's first successful sync.
-- **Render Blueprint:** [Sundu production Blueprint](https://dashboard.render.com/blueprint/exs-dcfo9us0916s73bovkj0).
+- **Production frontend:** [https://sundu-8g0.pages.dev](https://sundu-8g0.pages.dev) — checked on 14 December 2026; the page returned HTTP 200 and the Sundu page title.
+- **Production backend API:** **not connected or verified yet.** A live request to `https://sundu-8g0.pages.dev/api/auth/csrf` currently returns HTTP 503 with `The Sundu API origin has not been configured in Cloudflare Pages.` Login, uploads and other API-dependent features therefore cannot be considered production-ready.
+- **Backend deployment plan:** [Sundu production Blueprint in Render](https://dashboard.render.com/blueprint/exs-dcfo9us0916s73bovkj0).
 - **Deployment definition:** [`render.yaml`](./render.yaml).
 
-The Blueprint targets a free Render static site and a free Docker web service. The API container supervises the Python worker as a child process (`WORKER_MODE=embedded`) so no separate paid Render background worker is requested. Frontend/API origins are linked to Render's assigned `RENDER_EXTERNAL_URL` values; the YAML no longer hardcodes unverified service slugs. Automatic deployment is configured to wait for passing GitHub checks.
+The Render workspace currently has no Sundu API service, and the `sundu-production` Blueprint has not had its first sync approved. No backend URL exists to publish yet. The Blueprint now provisions **only one free Render Docker web service** for Spring Boot plus its supervised Python worker; it does not create a second frontend or a paid background worker. After the API service is provisioned, its actual Render URL must be copied into the Cloudflare Pages `SUNDU_API_ORIGIN` variable for both Production and Preview. Do not use guessed `onrender.com` addresses.
 
-The Neon project currently contains PostgreSQL 18 database `sundu` and a private S3-compatible bucket named `sundu-videos` in `ap-southeast-1`. Render's first Blueprint sync still requires the database and object-storage credentials to be entered through Render's secure environment-variable UI. Do not commit those credentials to this repository.
+The Neon project currently contains PostgreSQL 18 database `sundu` and a private S3-compatible bucket named `sundu-videos` in `ap-southeast-1`. Render's first Blueprint sync requires the database and object-storage credentials to be entered through Render's secure environment-variable UI. Do not commit those credentials to this repository. The API's allowed frontend origin is set to the verified Cloudflare Pages production URL.
 
-This architecture is designed to stay on free tiers, but free services have resource, bandwidth and sleep limits. No paid fallback should be enabled automatically. Confirm the current provider quotas and billing settings before enabling hosting.
+This architecture is intended to stay on free tiers, but free services have resource, bandwidth and sleep limits. No paid fallback should be enabled automatically. Confirm current provider quotas and billing settings before enabling hosting.
 
 ## Continuous integration
 
