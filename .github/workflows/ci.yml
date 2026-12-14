@@ -75,6 +75,8 @@ jobs:
       - name: Install Chromium and OS dependencies
         run: npx playwright install --with-deps chromium
       - name: Run browser journeys against local API and PostgreSQL
+        env:
+          VITE_API_ORIGIN: http://127.0.0.1:8080
         run: npm run test:e2e
       - name: Upload Playwright diagnostics
         if: always()
