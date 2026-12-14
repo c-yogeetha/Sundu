@@ -126,3 +126,17 @@ Latest Codespaces run on 12 December 2026: 45 Java tests passed; 4/4 Playwright 
 Not yet verified: real Cloudflare R2 operations, deployed Vercel services, Cloudflare Pages API proxy, deployed-cloud Playwright journeys, and real AI inference. The local multipart quota lock and rolling upload limiter are process-local and intended for one API instance only. The production upload-intent route uses a PostgreSQL account-row lock and persisted upload reservations/counts; add a shared limiter before running multiple API instances.
 
 See [VERCEL_DEPLOYMENT.md](./VERCEL_DEPLOYMENT.md) for the deferred cloud setup and endpoint inventory.
+
+## Free Render deployment mode
+
+The hosted Render configuration sets WORKER_MODE=embedded. In this mode,
+EmbeddedWorkerProcess supervises worker_daemon.py as a separate child
+process in the same free Docker web-service container as Spring Boot. This is
+specific to the free hosting constraint; local Docker Compose still uses its
+own worker container (WORKER_MODE=daemon).
+
+On the free hosting configuration, the worker sleeps between database polls
+and receives SIGUSR1 from the API after an upload-completion transaction
+commits. This avoids keeping the Neon Free compute awake with continuous
+three-second polling. The longer periodic poll is only a fallback; queue
+submission wakes the worker immediately.

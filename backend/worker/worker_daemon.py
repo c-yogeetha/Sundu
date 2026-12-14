@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import signal
+import threading
 import time
 import uuid
 from typing import Any
@@ -29,6 +30,7 @@ R2_SECRET_ACCESS_KEY = os.getenv("R2_SECRET_ACCESS_KEY", "")
 R2_BUCKET = os.getenv("R2_BUCKET", "")
 R2_REGION = os.getenv("R2_REGION", "auto")
 POLL_SECONDS = max(1, int(os.getenv("WORKER_POLL_SECONDS", "3")))
+CLEANUP_INTERVAL_SECONDS = max(60, int(os.getenv("WORKER_CLEANUP_INTERVAL_SECONDS", "60")))
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "2")))
 DB_POOL_MIN = max(1, int(os.getenv("WORKER_DB_POOL_MIN", "1")))
 DB_POOL_MAX = max(DB_POOL_MIN, int(os.getenv("WORKER_DB_POOL_MAX", "2")))
@@ -54,10 +56,16 @@ if STORAGE_MODE == "r2":
         region_name=R2_REGION,
         aws_access_key_id=R2_ACCESS_KEY_ID,
         aws_secret_access_key=R2_SECRET_ACCESS_KEY,
-        config=Config(signature_version="s3v4", retries={"max_attempts": 3}),
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}, retries={"max_attempts": 3}),
     )
 
 running = True
+wake_event = threading.Event()
+
+
+def wake(_signum: int, _frame: Any) -> None:
+    """Wake an idle worker after the API commits a new queue item."""
+    wake_event.set()
 
 
 def stop(_signum: int, _frame: Any) -> None:
@@ -68,6 +76,8 @@ def stop(_signum: int, _frame: Any) -> None:
 
 signal.signal(signal.SIGTERM, stop)
 signal.signal(signal.SIGINT, stop)
+if hasattr(signal, "SIGUSR1"):
+    signal.signal(signal.SIGUSR1, wake)
 
 
 _database_pool: ConnectionPool | None = None
@@ -463,19 +473,21 @@ def main() -> None:
         while running:
             try:
                 now = time.monotonic()
-                if now - last_cleanup >= 60:
+                if now - last_cleanup >= CLEANUP_INTERVAL_SECONDS:
                     if STORAGE_MODE == "r2":
                         cleanup_expired_uploads()
                     cleanup_recycle_bin()
                     last_cleanup = now
                 job = claim_one()
                 if job is None:
-                    time.sleep(POLL_SECONDS)
+                    wake_event.wait(POLL_SECONDS)
+                    wake_event.clear()
                     continue
                 process(job)
             except Exception:
                 log.exception("Worker polling cycle failed")
-                time.sleep(POLL_SECONDS)
+                wake_event.wait(POLL_SECONDS)
+                wake_event.clear()
     finally:
         if _database_pool is not None:
             _database_pool.close()

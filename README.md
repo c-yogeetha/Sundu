@@ -17,7 +17,7 @@ Start with [backend/README.md](./backend/README.md). It contains the Codespaces 
 
 ## Target deployment architecture (deferred)
 
-The earlier cloud deployment design remains documented, but is not the active development path while local implementation is being completed:
+This is the original target design and is superseded by the zero-cost Render + Neon arrangement below:
 
 - Frontend: Cloudflare Pages and its same-origin `/api/*` proxy.
 - API: Spring Boot container service.
@@ -25,7 +25,7 @@ The earlier cloud deployment design remains documented, but is not the active de
 - Database: managed PostgreSQL.
 - Media: private Cloudflare R2 bucket with presigned uploads.
 
-See [ARCHITECTURE.md](./ARCHITECTURE.md), [documentation/README.md](./documentation/README.md), [backend/VERCEL_DEPLOYMENT.md](./backend/VERCEL_DEPLOYMENT.md), and [CLOUDFLARE_DEPLOY.md](./CLOUDFLARE_DEPLOY.md). External production services and credentials are not configured.
+See [ARCHITECTURE.md](./ARCHITECTURE.md), [documentation/README.md](./documentation/README.md), [backend/VERCEL_DEPLOYMENT.md](./backend/VERCEL_DEPLOYMENT.md), and [CLOUDFLARE_DEPLOY.md](./CLOUDFLARE_DEPLOY.md). The current hosting and storage setup is described in the zero-cost deployment section below.
 
 ## Current implementation and verification status
 
@@ -38,7 +38,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md), [documentation/README.md](./documentat
 - Analysis status/result, local original-video playback and HTTP byte-range responses.
 - Track, event and notification read APIs (empty until real model output exists).
 - Storage quota view, recycle-bin delete/restore and ownership checks.
-- Frontend typed API client, including a development-only local multipart upload path; production builds retain the direct-to-R2 upload path.
+- Frontend typed API client, including a development-only local multipart upload path; production builds retain the direct-to-S3-compatible object-storage upload path.
 
 ### Latest Codespaces verification (12 December 2026)
 
@@ -63,21 +63,32 @@ Sundu analyses uploaded video clips only; it does not monitor a live camera and 
 
 ## Hosted deployment (Render + Neon)
 
-The production deployment definition is in `render.yaml`. It targets the
-`backend/edge-hardening` branch and defines the static React frontend, Spring
-API, and PostgreSQL-polling Python worker. Neon PostgreSQL and its private
-`sundu-videos` object-storage bucket are managed separately in the Singapore
-region; the application uses the existing S3-compatible storage adapter.
+The active configuration is in render.yaml and targets
+backend/edge-hardening. It deploys the React static frontend and one free
+Docker web service containing Spring Boot plus a separately supervised
+Python PostgreSQL-polling worker. It does not provision a paid background
+worker or a Render database.
 
-Required secrets are supplied through the Render Dashboard / Blueprint sync,
-not committed to Git:
-- API: `DATABASE_USER`, `DATABASE_PASSWORD`, `R2_ACCESS_KEY_ID`,
-  `R2_SECRET_ACCESS_KEY`
-- Worker: `DATABASE_URL`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
+Neon provides the PostgreSQL database and private S3-compatible video bucket.
+The API and worker use the existing S3 adapter, configured by the R2_*
+environment-variable names; the configured endpoint is Neon's storage
+service, not Cloudflare R2.
 
-The API uses `JDBC_DATABASE_URL`, Flyway migrations, secure cookies, and an
-exact frontend CORS origin. The frontend build uses `VITE_API_ORIGIN` so
-browser API requests go to the API service instead of assuming a same-origin
-deployment. The worker requires a continuously running background-worker
-instance; Render's smallest worker plan is paid. Do not approve the Blueprint
-until its plan and monthly cost have been reviewed.
+## Zero-cost hosted deployment
+
+The Render Blueprint in `render.yaml` intentionally uses only a free static
+site and one free Docker web service. The Spring Boot API supervises the
+existing Python PostgreSQL-polling worker as a separate child process inside
+the API container when `WORKER_MODE=embedded`. Local Docker Compose continues
+to use its separate worker container.
+
+PostgreSQL and the private `sundu-videos` S3-compatible bucket use the
+existing Neon Free project in Singapore. Uploaded video bytes are never kept
+on Render's ephemeral filesystem.
+
+Free-tier constraints are intentional: Render's free web service can sleep
+after 15 minutes without inbound traffic, has limited shared monthly instance
+hours and bandwidth, and can restart. Neon Free has monthly compute, database
+storage, network-transfer, and object-storage quotas. The app may become
+temporarily unavailable when a free allowance is exhausted; no paid fallback
+or paid resource should be enabled automatically.

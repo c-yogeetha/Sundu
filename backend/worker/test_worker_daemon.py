@@ -381,3 +381,12 @@ def test_local_recycle_bin_cleanup_retains_database_record_when_path_is_unsafe(m
 
     assert outside.is_file()
     assert not any("DELETE FROM analyses" in statement for statement, _ in statements)
+
+
+def test_worker_wakeup_signal_sets_the_idle_event():
+    worker_daemon.wake_event.clear()
+
+    worker_daemon.wake(getattr(__import__("signal"), "SIGUSR1", 10), None)
+
+    assert worker_daemon.wake_event.is_set()
+    worker_daemon.wake_event.clear()

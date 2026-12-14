@@ -1,9 +1,9 @@
 services:
+  # React/Vite is served as static files by Render's free CDN hosting.
   - type: web
     name: sundu-client
     runtime: static
     branch: backend/edge-hardening
-    rootDir: .
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
     autoDeployTrigger: commit
@@ -11,13 +11,15 @@ services:
       - key: VITE_API_ORIGIN
         value: https://sundu-api.onrender.com
 
+  # One free web instance hosts Spring Boot and supervises the Python queue
+  # consumer as a child process. This avoids Render's paid worker service type.
   - type: web
     name: sundu-api
     runtime: docker
     branch: backend/edge-hardening
     region: singapore
     plan: free
-    dockerContext: backend/api
+    dockerContext: .
     dockerfilePath: backend/api/Dockerfile
     healthCheckPath: /actuator/health
     autoDeployTrigger: commit
@@ -28,6 +30,12 @@ services:
         sync: false
       - key: DATABASE_PASSWORD
         sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_POOL_MAX
+        value: "3"
+      - key: DATABASE_POOL_MIN_IDLE
+        value: "0"
       - key: JWT_SECRET
         generateValue: true
       - key: COOKIE_SECURE
@@ -47,35 +55,16 @@ services:
       - key: R2_BUCKET
         value: sundu-videos
       - key: WORKER_MODE
-        value: daemon
-      - key: STORAGE_QUOTA_BYTES
-        value: "524288000"
-
-  - type: worker
-    name: sundu-worker
-    runtime: docker
-    branch: backend/edge-hardening
-    region: singapore
-    plan: 0.5c-512mb
-    dockerContext: backend/worker
-    dockerfilePath: backend/worker/Dockerfile
-    autoDeployTrigger: commit
-    envVars:
-      - key: DATABASE_URL
-        sync: false
-      - key: STORAGE_MODE
-        value: r2
-      - key: R2_ENDPOINT
-        value: https://br-proud-waterfall-bioypd0f.storage.c-5.ap-southeast-1.aws.neon.tech
-      - key: R2_REGION
-        value: ap-southeast-1
-      - key: R2_ACCESS_KEY_ID
-        sync: false
-      - key: R2_SECRET_ACCESS_KEY
-        sync: false
-      - key: R2_BUCKET
-        value: sundu-videos
+        value: embedded
       - key: WORKER_POLL_SECONDS
-        value: "3"
+        value: "720"
+      - key: WORKER_CLEANUP_INTERVAL_SECONDS
+        value: "3600"
       - key: WORKER_MAX_ATTEMPTS
         value: "2"
+      - key: WORKER_DB_POOL_MIN
+        value: "1"
+      - key: WORKER_DB_POOL_MAX
+        value: "1"
+      - key: STORAGE_QUOTA_BYTES
+        value: "524288000"
