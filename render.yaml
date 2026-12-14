@@ -9,7 +9,7 @@ services:
     autoDeployTrigger: commit
     envVars:
       - key: VITE_API_ORIGIN
-        value: https://sundu-api.onrender.com
+        value: https://sundu-api-z0pl.onrender.com
 
   # One free web instance hosts Spring Boot and supervises the Python queue
   # consumer as a child process. This avoids Render's paid worker service type.
@@ -41,7 +41,7 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: SUNDU_FRONTEND_ORIGIN
-        value: https://sundu-client.onrender.com
+        value: https://sundu-client-z0pl.onrender.com
       - key: STORAGE_MODE
         value: r2
       - key: R2_ENDPOINT
