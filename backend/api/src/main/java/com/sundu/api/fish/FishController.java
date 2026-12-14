@@ -40,16 +40,18 @@ public class FishController {
     }
 
     @PostMapping("/tanks/{tankId}/fish")
+    @Transactional
     public ResponseEntity<?> create(
             @PathVariable UUID tankId,
             @Valid @RequestBody FishRequest request,
             Authentication authentication
     ) {
         CurrentUser user = currentUser(authentication);
-        Tank tank = requireTank(tankId, user.id());
+        Tank tank = tanks.findByIdAndUserIdForUpdate(tankId, user.id())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tank not found"));
         String name = request.name().trim();
 
-        if (fish.existsByTankIdAndNameIgnoreCase(tankId, name)) {
+        if (fish.existsByTankIdAndNameIgnoreCaseAndActiveTrue(tankId, name)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A fish with this name already exists in the tank");
         }
         if (fish.countByTankIdAndUserIdAndActiveTrue(tankId, user.id()) >= tank.fishCount) {
@@ -72,10 +74,15 @@ public class FishController {
         CurrentUser user = currentUser(authentication);
         Fish record = fish.findByIdAndUserId(fishId, user.id())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Fish not found"));
+        if (!record.active) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Fish not found");
+        }
+        tanks.findByIdAndUserIdForUpdate(record.tankId, user.id())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tank not found"));
         String name = request.name().trim();
 
         if (!record.name.equalsIgnoreCase(name)
-                && fish.existsByTankIdAndNameIgnoreCaseAndIdNot(record.tankId, name, record.id)) {
+                && fish.existsByTankIdAndNameIgnoreCaseAndActiveTrueAndIdNot(record.tankId, name, record.id)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A fish with this name already exists in the tank");
         }
 
@@ -91,6 +98,11 @@ public class FishController {
         CurrentUser user = currentUser(authentication);
         Fish record = fish.findByIdAndUserId(fishId, user.id())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Fish not found"));
+        if (!record.active) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Fish not found");
+        }
+        tanks.findByIdAndUserIdForUpdate(record.tankId, user.id())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tank not found"));
         record.active = false;
         record.updatedAt = Instant.now();
         return ResponseEntity.noContent().build();

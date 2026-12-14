@@ -82,7 +82,8 @@ public class TankController {
             Authentication authentication
     ) {
         CurrentUser user = currentUser(authentication);
-        Tank tank = owned(id, user.id());
+        Tank tank = tanks.findByIdAndUserIdForUpdate(id, user.id())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tank not found"));
         long activeFish = fish.countByTankIdAndUserIdAndActiveTrue(tank.id, user.id());
         if (request.fishCount() < activeFish) {
             throw new ResponseStatusException(

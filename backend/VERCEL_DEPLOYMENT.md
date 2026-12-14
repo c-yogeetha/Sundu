@@ -30,15 +30,15 @@ docker compose up --build
 ```
 
 Local API: http://localhost:8080
-Local worker mock: http://localhost:8001
-PostgreSQL: localhost:5432
+Local worker: internal PostgreSQL-polling daemon with no HTTP port
+PostgreSQL: db:5432 on the private Compose network; no host port published
 
 Use:
 
 - `STORAGE_MODE=local`
-- `WORKER_MODE=http`
+- `WORKER_MODE=daemon`
 
-The local multipart endpoint `POST /api/analyses` is disabled when `STORAGE_MODE=r2`. The local FastAPI service is a contract mock; production uses the Python Daemon.
+The local multipart endpoint `POST /api/analyses` is disabled when `STORAGE_MODE=r2`. Local Compose and the future production setup use the Python PostgreSQL-polling daemon. The standalone FastAPI file remains available only for contract tests.
 
 ### Tests
 
@@ -123,7 +123,7 @@ Set these in the Vercel dashboard.
 | `R2_ACCESS_KEY_ID` | Required | Required | R2 key limited to this bucket |
 | `R2_SECRET_ACCESS_KEY` | Required | Required | Secret; never commit |
 | `R2_BUCKET` | Required | Required | Private bucket name |
-| `WORKER_MODE` | Required | — | `daemon` in production; `http` only for local Compose |
+| `WORKER_MODE` | Required | — | `daemon` in both local Compose and production |
 | `WORKER_POLL_SECONDS` | — | Optional | Default 3 seconds |
 | `WORKER_MAX_ATTEMPTS` | — | Optional | Default 2 attempts |
 | `WORKER_DB_POOL_MIN` | — | Optional | Default 1 |

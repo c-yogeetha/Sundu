@@ -12,9 +12,11 @@ Sundu is a video-based goldfish behaviour observation platform dedicated to the 
 - One repository and one React app. Public site at `/`; authenticated app routes under `/app/*`.
 - Frontend: React + TypeScript + Vite, Tailwind CSS, Framer Motion, Lucide icons, small Canvas layer only where useful.
 - Main backend: Spring Boot 3 / Java 21, PostgreSQL, Flyway, Spring Security, JWT in httpOnly Secure SameSite cookies.
-- AI inference: separate Python FastAPI worker using ONNX Runtime + OpenCV. Spring Boot calls it over localhost HTTP.
-- Local development and deployment use Docker Compose. Frontend target: Cloudflare Pages. Backend target: Oracle Always Free ARM VM, subject to actual availability and benchmark results.
-- Tracker: ByteTrack; no DeepSORT requirement.
+- **Active local development (12 December 2026):** GitHub Codespaces runs the Vite frontend plus a Docker Compose stack containing the Spring Boot API, PostgreSQL and a Python polling daemon. The daemon claims durable jobs from PostgreSQL and reads local videos from the shared Docker named volume. Keep the Codespaces frontend port private; do not expose PostgreSQL or the worker port.
+- In Vite development mode, the frontend uploads multipart video to the local Spring API. Production builds retain the planned direct-to-R2 upload contract. The local PostgreSQL worker returns MOCK_NO_MODEL; it does not perform detection or scoring.
+- **Cloud deployment is paused/deferred.** Earlier Oracle/Cloudflare deployment notes are historical options, not active provisioning instructions. Do not create, migrate to or pay for Oracle, Vercel, Render, GCP or other cloud infrastructure without the user's explicit approval.
+- AI inference is a future separate worker capability using ONNX Runtime + OpenCV; the user owns training, model selection and validation. Integrate only after the user supplies the validated model and asks for integration.
+- Tracker target: ByteTrack; no DeepSORT requirement.
 
 ## Responsibilities
 - User owns dataset research, model training, model evaluation and delivery of `best.onnx` plus a model card.
@@ -42,6 +44,7 @@ Sundu is a video-based goldfish behaviour observation platform dedicated to the 
 ## Working rules
 - Work phase by phase and keep changes scoped.
 - Run type checks, tests and a production build after each meaningful phase; report exactly what was verified.
+- For local browser journeys, use Playwright (`npm run typecheck:e2e`, `npm run test:e2e`). Its global setup starts the local Compose stack and generates a synthetic video; teardown must remove only its own test accounts and media.
 - Do not commit or push. The user owns Git commits and pushes.
 - Do not add paid services or change architecture without asking first.
 - Do not hard-code secrets. Maintain `.env.example` only.

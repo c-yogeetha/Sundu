@@ -5,7 +5,6 @@ import com.sundu.api.analysis.AnalysisRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +14,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 
 @Component
-@ConditionalOnProperty(name = "sundu.storage.mode", havingValue = "local", matchIfMissing = true)
+@org.springframework.boot.autoconfigure.condition.ConditionalOnExpression("'${sundu.storage.mode:local}' == 'local' && '${sundu.worker.mode:http}' == 'http'")
 public class LocalRecycleBinPurgeJob {
     private static final Logger log = LoggerFactory.getLogger(LocalRecycleBinPurgeJob.class);
 

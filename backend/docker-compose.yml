@@ -14,18 +14,30 @@ services:
       retries: 20
     restart: unless-stopped
 
-  worker-mock:
+  worker:
     build: ./worker
+    command: ["python", "worker_daemon.py"]
     environment:
+      DATABASE_URL: postgresql://sundu@db:5432/sundu
+      PGPASSWORD: ${DATABASE_PASSWORD:-sundu_local_only}
+      STORAGE_MODE: local
+      LOCAL_STORAGE_ROOT: /storage
+      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-3}
+      WORKER_MAX_ATTEMPTS: ${WORKER_MAX_ATTEMPTS:-2}
+      WORKER_DB_POOL_MIN: 1
+      WORKER_DB_POOL_MAX: 2
       PYTHONUNBUFFERED: "1"
     volumes:
       - video_storage:/storage
-    expose:
-      - "8001"
+    depends_on:
+      db:
+        condition: service_healthy
     restart: unless-stopped
 
   api:
-    build: ./api
+    build:
+      context: ..
+      dockerfile: backend/api/Dockerfile
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/sundu
       DATABASE_USER: sundu
@@ -33,10 +45,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-this-before-deploying-1234567890}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       STORAGE_MODE: ${STORAGE_MODE:-local}
-      WORKER_MODE: ${WORKER_MODE:-http}
+      WORKER_MODE: ${WORKER_MODE:-daemon}
       STORAGE_ROOT: /storage
-      SUNDU_WORKER_URL: http://worker-mock:8001
-      SUNDU_FRONTEND_ORIGIN: ${SUNDU_FRONTEND_ORIGIN:-http://localhost:5173}
+      SUNDU_FRONTEND_ORIGIN: ${SUNDU_FRONTEND_ORIGIN:-http://127.0.0.1:5173}
     ports:
       - "8080:8080"
     volumes:
@@ -44,7 +55,7 @@ services:
     depends_on:
       db:
         condition: service_healthy
-      worker-mock:
+      worker:
         condition: service_started
     restart: unless-stopped
 

@@ -4,6 +4,7 @@ import com.sundu.api.auth.CurrentUser;
 import com.sundu.api.auth.User;
 import com.sundu.api.auth.UserRepository;
 import com.sundu.api.storage.R2ObjectStorage;
+import com.sundu.api.worker.EmbeddedWorkerProcess;
 import com.sundu.api.media.VideoProbeService;
 import com.sundu.api.tank.Tank;
 import com.sundu.api.tank.TankRepository;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -20,6 +22,8 @@ import org.springframework.web.server.ResponseStatusException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -45,6 +49,7 @@ public class UploadIntentController {
     private final UserRepository users;
     private final R2ObjectStorage storage;
     private final VideoProbeService videoProbe;
+    private final ObjectProvider<EmbeddedWorkerProcess> embeddedWorker;
     private final long quotaBytes;
 
     public UploadIntentController(
@@ -53,12 +58,14 @@ public class UploadIntentController {
             UserRepository users,
             R2ObjectStorage storage,
             VideoProbeService videoProbe,
+            ObjectProvider<EmbeddedWorkerProcess> embeddedWorker,
             @org.springframework.beans.factory.annotation.Value("${sundu.storage.quota-bytes:524288000}") long quotaBytes) {
         this.analyses = analyses;
         this.tanks = tanks;
         this.users = users;
         this.storage = storage;
         this.videoProbe = videoProbe;
+        this.embeddedWorker = embeddedWorker;
         this.quotaBytes = quotaBytes;
     }
 
@@ -229,6 +236,18 @@ public class UploadIntentController {
         analysis.updatedAt = Instant.now();
         analyses.save(analysis);
 
+        // The database transaction must commit before the worker is woken, otherwise
+        // it could poll before this newly queued row becomes visible.
+        EmbeddedWorkerProcess workerProcess = embeddedWorker.getIfAvailable();
+        if (workerProcess != null && TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    workerProcess.wake();
+                }
+            });
+        }
+
         return ResponseEntity.accepted().body(Map.of(
                 "analysisId", analysis.id,
                 "status", analysis.status,
@@ -278,6 +297,9 @@ public class UploadIntentController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Analysis not found"));
         if ("DELETED".equals(analysis.status)) {
             throw new ResponseStatusException(HttpStatus.GONE, "This video is in the recycle bin");
+        }
+        if (!storage.isEnabled()) {
+            return ResponseEntity.ok(Map.of("videoUrl", "/api/analyses/" + id + "/video"));
         }
         String url = storage.presignGet(analysis.storedFilename, GET_LIFETIME);
         return ResponseEntity.ok(Map.of(

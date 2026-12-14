@@ -33,11 +33,12 @@ class FishControllerTest {
                 new CurrentUser(owner.id, owner.name, owner.email), null, List.of()
         );
         when(tanks.findByIdAndUserId(tank.id, owner.id)).thenReturn(Optional.of(tank));
+        when(tanks.findByIdAndUserIdForUpdate(tank.id, owner.id)).thenReturn(Optional.of(tank));
     }
 
     @Test
     void createsFishOnlyWithinOwnedTankCapacity() {
-        when(fish.existsByTankIdAndNameIgnoreCase(tank.id, "Mori")).thenReturn(false);
+        when(fish.existsByTankIdAndNameIgnoreCaseAndActiveTrue(tank.id, "Mori")).thenReturn(false);
         when(fish.countByTankIdAndUserIdAndActiveTrue(tank.id, owner.id)).thenReturn(1L);
         when(fish.save(any(Fish.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -55,7 +56,7 @@ class FishControllerTest {
 
     @Test
     void rejectsFishWhenTankCapacityIsAlreadyReached() {
-        when(fish.existsByTankIdAndNameIgnoreCase(tank.id, "Mori")).thenReturn(false);
+        when(fish.existsByTankIdAndNameIgnoreCaseAndActiveTrue(tank.id, "Mori")).thenReturn(false);
         when(fish.countByTankIdAndUserIdAndActiveTrue(tank.id, owner.id)).thenReturn(2L);
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
@@ -70,11 +71,42 @@ class FishControllerTest {
     @Test
     void cannotListFishFromAnotherUsersTank() {
         when(tanks.findByIdAndUserId(tank.id, owner.id)).thenReturn(Optional.empty());
+        when(tanks.findByIdAndUserIdForUpdate(tank.id, owner.id)).thenReturn(Optional.empty());
 
         ResponseStatusException error = assertThrows(ResponseStatusException.class,
                 () -> new FishController(fish, tanks).list(tank.id, authentication));
 
         assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
         verify(fish, never()).findAllByTankIdAndUserIdAndActiveTrueOrderByCreatedAtAsc(any(), any());
+    }
+
+    @Test
+    void archivedFishNameCanBeRegisteredAgainBecauseOnlyActiveFishMustBeUnique() {
+        when(fish.existsByTankIdAndNameIgnoreCaseAndActiveTrue(tank.id, "Mori")).thenReturn(false);
+        when(fish.countByTankIdAndUserIdAndActiveTrue(tank.id, owner.id)).thenReturn(0L);
+        when(fish.save(any(Fish.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        var response = new FishController(fish, tanks).create(
+                tank.id, new FishController.FishRequest("Mori", null), authentication
+        );
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        verify(tanks).findByIdAndUserIdForUpdate(tank.id, owner.id);
+        verify(fish).existsByTankIdAndNameIgnoreCaseAndActiveTrue(tank.id, "Mori");
+    }
+
+    @Test
+    void archivedFishCannotBeRenamedThroughTheActiveFishEndpoint() {
+        Fish archived = new Fish(owner.id, tank.id, "Mori");
+        archived.active = false;
+        when(fish.findByIdAndUserId(archived.id, owner.id)).thenReturn(Optional.of(archived));
+
+        ResponseStatusException error = assertThrows(ResponseStatusException.class,
+                () -> new FishController(fish, tanks).rename(
+                        archived.id, new FishController.FishRequest("Mori 2", null), authentication
+                ));
+
+        assertEquals(HttpStatus.NOT_FOUND, error.getStatusCode());
+        verify(fish, never()).save(any(Fish.class));
     }
 }

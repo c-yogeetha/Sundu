@@ -5,12 +5,14 @@ import com.sundu.api.auth.User;
 import com.sundu.api.auth.UserRepository;
 import com.sundu.api.media.VideoProbeService;
 import com.sundu.api.storage.R2ObjectStorage;
+import com.sundu.api.worker.EmbeddedWorkerProcess;
 import com.sundu.api.tank.Tank;
 import com.sundu.api.tank.TankRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -33,6 +35,8 @@ class UploadIntentControllerTest {
     private final UserRepository users = mock(UserRepository.class);
     private final R2ObjectStorage storage = mock(R2ObjectStorage.class);
     private final VideoProbeService videoProbe = mock(VideoProbeService.class);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<EmbeddedWorkerProcess> embeddedWorker = mock(ObjectProvider.class);
 
     private User owner;
     private Tank tank;
@@ -122,6 +126,7 @@ class UploadIntentControllerTest {
     }
 
     private UploadIntentController controller() {
-        return new UploadIntentController(analyses, tanks, users, storage, videoProbe, 500_000_000);
+        when(embeddedWorker.getIfAvailable()).thenReturn(null);
+        return new UploadIntentController(analyses, tanks, users, storage, videoProbe, embeddedWorker, 500_000_000);
     }
 }

@@ -18,3 +18,6 @@ backend/worker/.venv/
 backend/worker/__pycache__/
 backend/worker/.pytest_cache/
 backend/storage/
+
+# Generated Playwright video fixture
+tests/fixtures/*.webm

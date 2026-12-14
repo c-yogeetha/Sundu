@@ -18,9 +18,11 @@ The React/Vite frontend is deployed separately from the API.
 
 Create a Pages project from **Workers & Pages → Create application → Pages → Connect to Git** and select `c-yogeetha/Sundu`. Configure the build settings above. Cloudflare Pages then deploys each push to `main` automatically and creates preview deployments for other branches.
 
-## Required Pages Function variable
+## Current production URL and required Pages Function variable
 
-In **Settings → Variables and Secrets**, set `SUNDU_API_ORIGIN` for both Production and Preview to the HTTPS origin of the deployed Vercel API Service, for example `https://<your-sundu-api-service>.vercel.app`. Do not include a path suffix. Until this is configured, `/api/*` deliberately returns HTTP 503; the public landing page can still load.
+The production frontend is currently available at `https://sundu-8g0.pages.dev`.
+
+The Pages Function requires `SUNDU_API_ORIGIN` in both Production and Preview. Set it to the actual HTTPS origin assigned to the deployed Spring Boot API (no path suffix). The backend is not currently connected; until this variable is configured with a live API origin, `/api/*` returns HTTP 503 while the public landing page remains available.
 
 ## Direct Wrangler deployment (alternative)
 

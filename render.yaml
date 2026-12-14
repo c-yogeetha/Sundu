@@ -1,0 +1,58 @@
+services:
+  # The public frontend already runs on Cloudflare Pages. This Blueprint only
+  # provisions the free API service; it must not create a duplicate frontend.
+  - type: web
+    name: sundu-api
+    runtime: docker
+    branch: main
+    region: singapore
+    plan: free
+    dockerContext: .
+    dockerfilePath: backend/api/Dockerfile
+    healthCheckPath: /actuator/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: JDBC_DATABASE_URL
+        value: jdbc:postgresql://ep-plain-breeze-biw6v90j.c-5.ap-southeast-1.aws.neon.tech/sundu?sslmode=require
+      - key: DATABASE_USER
+        sync: false
+      - key: DATABASE_PASSWORD
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_POOL_MAX
+        value: "3"
+      - key: DATABASE_POOL_MIN_IDLE
+        value: "0"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: SUNDU_FRONTEND_ORIGIN
+        value: https://sundu-8g0.pages.dev
+      - key: STORAGE_MODE
+        value: r2
+      - key: R2_ENDPOINT
+        value: https://br-proud-waterfall-bioypd0f.storage.c-5.ap-southeast-1.aws.neon.tech
+      - key: R2_REGION
+        value: ap-southeast-1
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        value: sundu-videos
+      - key: WORKER_MODE
+        value: embedded
+      - key: WORKER_POLL_SECONDS
+        value: "720"
+      - key: WORKER_CLEANUP_INTERVAL_SECONDS
+        value: "3600"
+      - key: WORKER_MAX_ATTEMPTS
+        value: "2"
+      - key: WORKER_DB_POOL_MIN
+        value: "1"
+      - key: WORKER_DB_POOL_MAX
+        value: "1"
+      - key: STORAGE_QUOTA_BYTES
+        value: "524288000"
