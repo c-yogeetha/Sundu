@@ -3,26 +3,29 @@ services:
   - type: web
     name: sundu-client
     runtime: static
-    branch: backend/edge-hardening
+    branch: main
     buildCommand: npm ci && npm run build
     staticPublishPath: ./dist
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     envVars:
       - key: VITE_API_ORIGIN
-        value: https://sundu-api-z0pl.onrender.com
+        fromService:
+          name: sundu-api
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
 
   # One free web instance hosts Spring Boot and supervises the Python queue
   # consumer as a child process. This avoids Render's paid worker service type.
   - type: web
     name: sundu-api
     runtime: docker
-    branch: backend/edge-hardening
+    branch: main
     region: singapore
     plan: free
     dockerContext: .
     dockerfilePath: backend/api/Dockerfile
     healthCheckPath: /actuator/health
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass
     envVars:
       - key: JDBC_DATABASE_URL
         value: jdbc:postgresql://ep-plain-breeze-biw6v90j.c-5.ap-southeast-1.aws.neon.tech/sundu?sslmode=require
@@ -41,7 +44,10 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       - key: SUNDU_FRONTEND_ORIGIN
-        value: https://sundu-client-z0pl.onrender.com
+        fromService:
+          name: sundu-client
+          type: web
+          envVarKey: RENDER_EXTERNAL_URL
       - key: STORAGE_MODE
         value: r2
       - key: R2_ENDPOINT

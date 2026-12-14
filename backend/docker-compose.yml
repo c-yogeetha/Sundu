@@ -35,7 +35,9 @@ services:
     restart: unless-stopped
 
   api:
-    build: ./api
+    build:
+      context: ..
+      dockerfile: backend/api/Dockerfile
     environment:
       DATABASE_URL: jdbc:postgresql://db:5432/sundu
       DATABASE_USER: sundu
