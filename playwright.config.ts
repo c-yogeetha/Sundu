@@ -21,10 +21,10 @@ export default defineConfig({
     video: 'retain-on-failure',
   },
   webServer: {
-    command: 'npm run dev -- --host 0.0.0.0 --port 5173 --strictPort',
+    command: 'docker compose -f backend/docker-compose.yml up --build -d && npm run dev -- --host 0.0.0.0 --port 5173 --strictPort',
     url: `${baseURL}/actuator/health`,
     reuseExistingServer: !process.env.CI,
-    timeout: 60_000,
+    timeout: 300_000,
     stdout: 'pipe',
     stderr: 'pipe',
   },

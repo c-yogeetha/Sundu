@@ -74,7 +74,7 @@ npx playwright install --with-deps chromium
 npm run test:e2e
 ```
 
-The Playwright global setup builds and starts the local Compose stack, creates a short synthetic video fixture and waits for the API health endpoint. The global teardown removes only test-created accounts and local media.
+The Playwright web server starts the local Compose stack before starting Vite, then the global setup waits for the API health endpoint and creates a short synthetic video fixture. The global teardown removes only test-created accounts and local media.
 
 ## AI/model integration status
 

@@ -30,7 +30,8 @@ async function waitForApi(url: string) {
 }
 
 export default async function globalSetup() {
-  docker(['up', '--build', '-d']);
+  // The Playwright webServer command starts Compose before Vite is launched.
+  // Keep this health wait as a guard before generating the fixture.
   await waitForApi('http://127.0.0.1:8080/actuator/health');
 
   // Keep the synthetic clip generated inside the API image, where ffmpeg is installed.
