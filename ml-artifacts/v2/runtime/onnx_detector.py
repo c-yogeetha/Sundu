@@ -3,7 +3,7 @@ Sundu reference ONNX fish detector (the code the website worker should use).
 
 Depends ONLY on: numpy, opencv-python-headless, onnxruntime  (no torch, no ultralytics).
 
-    det = OnnxFishDetector("best.onnx", conf=0.25, iou=0.6)
+    det = OnnxFishDetector("best.onnx", conf=0.30, iou=0.6)
     boxes = det.detect(bgr_frame)          # numpy array (N, 5): x1, y1, x2, y2, score  in ORIGINAL pixel coordinates
 
 Handles the two export layouts the Ultralytics single-class models produce:
@@ -56,7 +56,7 @@ def nms(boxes: np.ndarray, scores: np.ndarray, iou_thr: float) -> np.ndarray:
 
 
 class OnnxFishDetector:
-    def __init__(self, model_path: str | Path, conf: float = 0.25, iou: float = 0.6, max_det: int = 300,
+    def __init__(self, model_path: str | Path, conf: float = 0.30, iou: float = 0.6, max_det: int = 300,
                  threads: int | None = None):
         self.conf, self.iou, self.max_det = float(conf), float(iou), int(max_det)
         so = ort.SessionOptions()
