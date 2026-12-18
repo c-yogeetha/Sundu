@@ -1,0 +1,3 @@
+model,test_mAP50,test_mAP50-95,test_precision,test_recall,exam_mAP50,exam_mAP50-95,exam_precision,exam_recall
+yolo26n.pt,0.8983,0.5326,0.8979,0.8587,0.2166,0.1062,0.3468,0.3157
+yolo11n.pt,0.8795,0.5152,0.9008,0.8238,0.2285,0.1103,0.3591,0.3147
