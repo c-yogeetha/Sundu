@@ -89,7 +89,7 @@ The selected candidate's exam precision/recall were 0.3591/0.3147. At the recomm
 
 The packaged ONNX runtime passed a 40-image parity check against PyTorch and a 40-image worker-decoder parity check in the Kaggle run. A separate local CPU smoke test loaded the ONNX model and returned the expected (N, 5) detection-array shape. This verifies model loading/decoder consistency, not detection quality.
 
-The ZIP, .pt checkpoint, .onnx file, runtime adapter, model contract, dataset manifest, checksums and detailed metrics are committed under ml-artifacts/v2/. The backend worker still returns MOCK_NO_MODEL; real video inference, fish tracking, behaviour events and stress scoring have not been integrated.
+The ZIP, .pt checkpoint, .onnx file, runtime adapter, model contract, dataset manifest, checksums and detailed metrics are committed under ml-artifacts/v2/. The backend worker still returns MOCK_NO_MODEL; real video inference, fish tracking, behaviour events and stress scoring have not been integrated. The current v2 run also does not satisfy Claude's updated Stage 1 judge-set requirement: the manifest lacks the specifically named held-out Roboflow goldfish-e66xa, goldfish-aivvq, and public Aquarium sources. The 454-image hf_aquarium_qlnqy exam source is not proven equivalent. Stage 2 retraining with those judge sets moved into teaching is also outstanding. See the exact Stage 1 gap and Claude handoff in ml-artifacts/v2/CLAUDE_STAGE1_GAP.md.
 
 ## AI/model integration status
 

@@ -37,3 +37,11 @@ The selected YOLO11n scores were:
 IMPORTANT: This is a technically loadable and decoder-verified research candidate, not a production-approved detector. The aquarium exam performance and false-alarm rate are weak. Do not represent it as a reliable general-purpose aquarium detector until the domain-shift failure modes are addressed and it is re-evaluated.
 
 The backend worker is not integrated with this model yet and remains in MOCK_NO_MODEL mode. This artifact does not implement fish tracking, behaviour-event extraction or stress scoring.
+
+## Claude plan acceptance status — important gap
+
+This v2 run does **not** satisfy the updated Claude Stage 1 judge definition. The required held-out datasets goldfish-e66xa, goldfish-aivvq, and the specifically named public Aquarium set are not present by those identifiers in the v2 manifest. The manifest instead records hf_aquarium_qlnqy (454 exam images), Kaggle Fish 13 Species, Kaggle DeepFish and HF Peixos. We cannot assume the HF aquarium source is the same judge set without provenance proof.
+
+The optional two Fraunhofer HHI videos (101 labelled frames each) were not run; they were marked optional in Claude's plan and should only be used after checking the stated licensing/attribution requirements.
+
+The updated Stage 2 final retrain—moving those three Stage 1 judge datasets into the teaching pool and retraining on all data—has also **not** been performed. See CLAUDE_STAGE1_GAP.md for the exact manifest evidence and a task list to send back to Claude. Therefore v2 is an initial trained candidate, not completion of the updated Stage 1/Stage 2 plan.
