@@ -4,7 +4,7 @@ services:
   - type: web
     name: sundu-api
     runtime: docker
-    branch: main
+    branch: ml/sundu-v3-pipeline
     region: singapore
     plan: free
     dockerContext: .
