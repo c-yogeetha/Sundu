@@ -100,7 +100,9 @@ def stratified_group_split(exam_rows, seed, ratios=(0.65, 0.15, 0.20)):
 def write_image_lists(out: Path, files_by_split):
     for split, paths in files_by_split.items():
         p = out / f"{split}.txt"
-        p.write_text("\n".join(str(Path(x).resolve()) for x in paths) + "\n")
+        # Preserve the local symlink path for HF images so YOLO resolves the
+        # rewritten labels under this output tree, not the original multi-class labels.
+        p.write_text("\n".join(str(Path(x).absolute()) for x in paths) + "\n")
 
 
 def main():
