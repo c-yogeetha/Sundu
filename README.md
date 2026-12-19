@@ -12,7 +12,7 @@ The application is developed local-first, with a separately supervised worker an
 - **Worker:** Python PostgreSQL-polling daemon. It claims queue rows with row locking, persists attempt counts, retries bounded failures and recovers stale jobs.
 - **Local media:** Docker named volume mounted into both API and worker.
 - **Hosted media target:** private Neon S3-compatible object storage; the configured endpoint is not Cloudflare R2.
-- **AI:** not integrated yet. The worker returns `MOCK_NO_MODEL` and an empty fish list; it must not fabricate detections or scores.
+- **AI:** V3 YOLO11n ONNX inference is integrated into the worker. It returns `DETECTOR_ONLY` per-frame fish boxes and summaries; ByteTrack and behaviour analysis are pending.
 
 See [backend/README.md](./backend/README.md) for Codespaces setup, API checks and test commands. See [ARCHITECTURE.md](./ARCHITECTURE.md) and [documentation/ML_INTEGRATION_CONTRACT.md](./documentation/ML_INTEGRATION_CONTRACT.md) for architecture and the model integration contract.
 
@@ -76,21 +76,36 @@ npm run test:e2e
 
 The Playwright web server starts the local Compose stack before starting Vite, then the global setup waits for the API health endpoint and creates a short synthetic video fixture. The global teardown removes only test-created accounts and local media.
 
-## Trained fish-detector candidate (v2; not yet integrated)
+## Fish detector V3 (19 December 2026)
 
-A first two-model training/evaluation run is available in ml-artifacts/v2/README.md. YOLO26n and YOLO11n were each trained for 100 epochs. YOLO11n was selected because its score on the separate hand-labelled aquarium exam split was slightly better, although YOLO26n was stronger on the ordinary held-out test split.
+The selected single-class model is YOLO11n (`0 = fish`), fine-tuned from the V2 checkpoint. Its ONNX release is packaged in `backend/worker/models/best.onnx`; model contract, provenance and training/evaluation artifacts are under `ml-artifacts/v3/release/`.
 
-| Model | Test mAP50 | Test mAP50–95 | Exam mAP50 | Exam mAP50–95 |
-|---|---:|---:|---:|---:|
-| YOLO26n | 0.8983 | 0.5326 | 0.2166 | 0.1062 |
-| YOLO11n (selected candidate) | 0.8795 | 0.5152 | 0.2285 | 0.1103 |
+### Original aquarium exam regression
 
-The selected candidate's exam precision/recall were 0.3591/0.3147. At the recommended 0.30 confidence threshold, the threshold sweep measured precision 0.3296, recall 0.2465 and a 0.7467 false-alarm rate on 304 negative exam images. These exam results are weak; this is a research/integration candidate, not a production-approved detector. The training dataset is also imbalanced: one public source contributed 72% of training images.
+V3 was evaluated on the original 454-image Sundu exam set attached to the Kaggle `Sundu dataset` notebook input. The evaluation used the exact ONNX file packaged in the worker, confidence thresholds 0.30 and 0.50, NMS IoU 0.60, a 50-detection-per-frame cap, and one-to-one ground-truth matching at box IoU 0.50. All 454 images and 454 label files were readable; the exam contains 150 fish-positive images, 304 negative-only images and 1,071 labelled fish boxes. The exam was not used to tune the thresholds.
 
-The packaged ONNX runtime passed a 40-image parity check against PyTorch and a 40-image worker-decoder parity check in the Kaggle run. A separate local CPU smoke test loaded the ONNX model and returned the expected (N, 5) detection-array shape. This verifies model loading/decoder consistency, not detection quality.
+| Exam measurement | V3 at 0.30 | V3 at 0.50 |
+|---|---:|---:|
+| Fish-positive images detected | 138 / 150 | 128 / 150 |
+| Fish-positive images missed | 12 | 22 |
+| Negative-only images falsely flagged | 18 / 304 | 5 / 304 |
+| Negative-only image false-alarm rate | 5.92% | 1.64% |
+| Fish boxes correctly matched | 755 / 1,071 | 602 / 1,071 |
+| Individual fish boxes missed | 316 | 469 |
+| Extra predicted boxes | 263 | 83 |
+| Box precision | 74.17% | 87.88% |
+| Box recall | 70.49% | 56.21% |
 
-The ZIP, .pt checkpoint, .onnx file, runtime adapter, model contract, dataset manifest, checksums and detailed metrics are committed under ml-artifacts/v2/. The backend worker still returns MOCK_NO_MODEL; real video inference, fish tracking, behaviour events and stress scoring have not been integrated. The current v2 run also does not satisfy Claude's updated Stage 1 judge-set requirement: the manifest lacks the specifically named held-out Roboflow goldfish-e66xa, goldfish-aivvq, and public Aquarium sources. The 454-image hf_aquarium_qlnqy exam source is not proven equivalent. Stage 2 retraining with those judge sets moved into teaching is also outstanding. See the exact Stage 1 gap and Claude handoff in ml-artifacts/v2/CLAUDE_STAGE1_GAP.md.
+The recorded V2 baseline at confidence 0.30 falsely flagged 227 of the same 304 negative-only exam images (74.67%). V3 at 0.30 reduces that count to 18 (5.92%) while detecting fish in 138 of 150 positive images. V3 at 0.50 is more conservative and has fewer false alarms, but also lower fish recall. These are image-level false-alarm counts and box-level matching metrics; they are not a claim that every individual fish is tracked correctly. The machine-readable report and per-image results are `sundu_v3_original_exam_eval.json` and `sundu_v3_original_exam_per_image.csv` in the release directory.
+
+### Separate held-out test split
+
+The V3 group-held-out test split contains 453 images (392 positive and 61 negative-only). At its validation-selected confidence 0.50, V3 achieved mAP50 0.8481 and mAP50–95 0.4976; it detected fish in 376/392 positive images and falsely flagged 4/61 negative-only images. This is separate from the original 454-image exam and must not be represented as the old exam result.
+
+### Scope and limitations
+
+The worker runs CPU ONNX inference on sampled video frames (default 8 FPS) and returns `DETECTOR_ONLY` results. It deliberately leaves `fish[]` empty until ByteTrack creates stable identities. Behaviour metrics, stress interpretation, events and care suggestions are not yet implemented. The detector does not diagnose disease or stress. Review detections on real uploaded aquarium footage before proceeding to behaviour analysis.
 
 ## AI/model integration status
 
-The backend is ready for a model integration, not a completed inference system. It does not currently load ONNX weights, decode video frames for inference, execute ByteTrack, calculate calibrated stress scores, or generate annotated videos, fish crops, events or notifications. Until the trained model is evaluated and integrated, `MOCK_NO_MODEL` is the correct and deliberate result. Follow [ML_INTEGRATION_CONTRACT.md](./documentation/ML_INTEGRATION_CONTRACT.md) when preparing the model adapter.
+V3 ONNX inference is integrated in the active PostgreSQL worker code. The worker samples video frames and persists `DETECTOR_ONLY` frame boxes and summary counts. It does not yet execute ByteTrack, produce stable fish identities, calculate behaviour metrics, generate care suggestions, or create annotated MP4s/crops. The production API/worker deployment is not yet connected to the Cloudflare Pages frontend; see Hosted deployment status above. In the analysis page, sampled-frame bounding boxes are overlaid on the original video during playback. Follow [ML_INTEGRATION_CONTRACT.md](./documentation/ML_INTEGRATION_CONTRACT.md) for the current result contract and remaining steps.

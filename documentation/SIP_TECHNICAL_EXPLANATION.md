@@ -4,7 +4,7 @@
 **Repository:** [c-yogeetha/Sundu](https://github.com/c-yogeetha/Sundu)
 **Purpose:** A plain-language but technically accurate reference for SIP reviews, project demonstrations and implementation decisions.
 
-> **Status warning:** This document describes the code and the intended architecture as of 12 December 2026. It does not claim that the live backend, PostgreSQL, Cloudflare R2 or real AI inference are already deployed. The current worker is explicitly in `MOCK_NO_MODEL` mode.
+> **Status warning:** This document was prepared on 12 December 2026. As of 19 December 2026, Sundu V3 ONNX fish detection has been integrated into the worker code in `DETECTOR_ONLY` mode. The R2/Vercel deployment has not been configured or verified, and ByteTrack/behaviour analysis is still pending. Historical sections below are being updated incrementally.
 
 ## 1. Sundu in one minute
 
@@ -203,7 +203,7 @@ The planned real-inference path is:
 4. Upload generated output media back to R2.
 5. Save result metadata and status in PostgreSQL.
 
-That is not what the worker does today. The current production Daemon checks the R2 object's metadata and persists a MOCK_NO_MODEL result; it does not download or decode frames. The local Python worker also returns MOCK_NO_MODEL, but now claims jobs from PostgreSQL and stores job state there rather than in process memory. The R2 storage mode remains the intended deployed production path and has not been verified.
+The active worker code now downloads the immutable R2 object to temporary worker storage (or reads the local shared-volume file), decodes it with OpenCV, samples frames and runs the Sundu V3 ONNX detector. It persists a `DETECTOR_ONLY` result with frame-scoped boxes and summary counts. The R2/Vercel deployment and credentials remain unconfigured/unverified. No stable tracks or behaviour metrics are produced yet.
 
 ### Does R2 have limits or costs?
 
@@ -296,7 +296,7 @@ Starting with one worker is a deliberate capacity limit: it makes CPU/RAM use ea
 
 ### What does the worker do today?
 
-It checks the R2 object exists and is not empty, then saves a deliberately marked `MOCK_NO_MODEL` result with an empty fish list. It does not yet download/decode frames for real computer vision or generate AI outputs.
+The active worker validates the source video, samples frames and runs the V3 ONNX detector. It returns per-frame fish boxes/counts in `DETECTOR_ONLY` mode and keeps `fish[]` empty until ByteTrack is integrated. It does not generate stress scores, behaviour events, care suggestions, crops or annotated MP4s.
 
 ## 9. Future computer-vision pipeline
 

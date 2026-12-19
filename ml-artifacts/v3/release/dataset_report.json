@@ -1,0 +1,68 @@
+{
+  "dataset": "Sundu v3 single-class fish detection",
+  "exam_group_split_counts": {
+    "test": 80,
+    "train": 261,
+    "val": 60
+  },
+  "exam_groups": 401,
+  "hf_class_names": {
+    "0": "fish",
+    "1": "jellyfish",
+    "2": "penguin",
+    "3": "puffin",
+    "4": "shark",
+    "5": "starfish",
+    "6": "stingray"
+  },
+  "hf_dataset": "LibreYOLO/aquarium-qlnqy",
+  "hf_exact_filename_overlap_with_existing_exam": 454,
+  "hf_fish_class_id": 0,
+  "hf_license": "CC BY 4.0",
+  "hf_source_url": "https://huggingface.co/datasets/LibreYOLO/aquarium-qlnqy",
+  "hf_total_images": 638,
+  "hf_unique_additional_images": 184,
+  "images_per_split": {
+    "test": {
+      "boxes": 1560,
+      "images": 453,
+      "negative_images": 61,
+      "positive_images": 392
+    },
+    "train": {
+      "boxes": 11193,
+      "images": 3560,
+      "negative_images": 600,
+      "positive_images": 2960
+    },
+    "val": {
+      "boxes": 1510,
+      "images": 444,
+      "negative_images": 45,
+      "positive_images": 399
+    }
+  },
+  "negative_oversample_factor": 3,
+  "negative_oversampled_copies": 396,
+  "seed": 20261219,
+  "source_images_per_split": {
+    "test:aquarium_qlnqy_unique": 17,
+    "test:existing_aquarium_exam_group_split": 93,
+    "test:hf_peixos_fish": 35,
+    "test:kaggle_deepfish": 62,
+    "test:kaggle_fish_13species": 246,
+    "train:aquarium_negative_oversample": 396,
+    "train:aquarium_qlnqy_unique": 132,
+    "train:existing_aquarium_exam_group_split": 296,
+    "train:hf_peixos_fish": 276,
+    "train:kaggle_deepfish": 493,
+    "train:kaggle_fish_13species": 1967,
+    "val:aquarium_qlnqy_unique": 35,
+    "val:existing_aquarium_exam_group_split": 65,
+    "val:hf_peixos_fish": 35,
+    "val:kaggle_deepfish": 62,
+    "val:kaggle_fish_13species": 247
+  },
+  "split_policy": "v2 train/val/test preserved; 454 exam items re-split by MOV group after v2 baseline; exact HF duplicates excluded; only unique HF items added; training negatives oversampled only",
+  "warning": "The former full 454-image exam is no longer an independent v3 test after some groups enter training. Report the pre-v3 v2 baseline separately and v3 metrics on only the new group-held-out test partition."
+}

@@ -84,7 +84,7 @@ Render does not provide a free compute plan for Background Worker services. Sele
 
 **Important:** Do not run the Render worker and a Vercel worker against the same database for the same test unless you deliberately want multiple consumers. The database lock prevents two workers from claiming the same row, but two active workers still increase concurrency and compute usage. Keep only one worker platform active while validating the one-worker design.
 
-The current worker still returns `MOCK_NO_MODEL`. A successful test verifies the upload/job lifecycle and mock result persistence, not real fish detection.
+This document describes the earlier mock-only Render test setup. The worker code now includes Sundu V3 CPU ONNX inference in `DETECTOR_ONLY` mode; this Render-specific deployment guide has not been updated or used to prove a live Render deployment. A successful upload test must now verify sampled-frame detection summaries, while still making clear that ByteTrack and behaviour analysis are not enabled.
 
 ## Database choice for a short test
 
@@ -118,8 +118,9 @@ The browser should continue using same-origin `/api/*` URLs. It should not call 
 6. Confirm the browser sends the file to R2 using the presigned URL.
 7. Confirm the API verifies the stored object and changes the analysis to `QUEUED`.
 8. Confirm the worker logs a successful claim and moves the job to `RUNNING`.
-9. Confirm the mock result is saved as `MOCK_NO_MODEL`, with no fabricated fish, tracks or events.
-10. Confirm the frontend can read the analysis status/result and the original video URL.
+9. Confirm the worker saves a `DETECTOR_ONLY` result with a detection summary, `fish: []`, and warnings that ByteTrack/behaviour analysis are not enabled.
+10. Confirm the frontend renders the detection summary and can read the original video URL.
+11. Confirm no fabricated track identities, stress scores, behaviour events or suggestions are created.
 11. Test an over-size file, over-duration file, unauthenticated request and quota-full response.
 12. Test delete, restore and seven-day purge using controlled test records.
 

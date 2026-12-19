@@ -80,9 +80,9 @@ The API response mappers use the persisted `tank_id` foreign key directly; they 
 
 ## Worker and AI status
 
-The active local worker is the same PostgreSQL-polling daemon used by the R2 deployment adapter, configured with STORAGE_MODE=local. It claims durable queue rows, reads videos from /storage, applies a persisted retry budget, recovers stale RUNNING jobs and purges expired local recycle-bin files. Its result is still MOCK_NO_MODEL with an empty fish list; it does not run ONNX, ByteTrack, behaviour scoring, or create annotated video/crops/events. The legacy FastAPI mock in main.py remains only as a standalone contract-test adapter and is not part of the active Compose stack.
+The active local worker is the PostgreSQL-polling daemon configured with STORAGE_MODE=local. It claims durable queue rows, reads videos from /storage, applies the persisted retry budget, recovers stale RUNNING jobs and purges expired local recycle-bin files. It now loads the packaged Sundu V3 ONNX detector and samples uploaded videos at up to 8 frames per second. The result is explicitly `DETECTOR_ONLY`: frame-scoped boxes, detection counts and confidence summaries are stored in the analysis JSON. The `fish` track list remains empty because ByteTrack has not yet been integrated. No stress scores, behaviour events or care suggestions are generated.
 
-In R2 mode the daemon checks object metadata and performs expired-upload and recycle-bin cleanup. Real frame decoding and inference remain model-dependent. Its result-persistence path maps a future fish[] payload into track, event and notification rows. See documentation/ML_INTEGRATION_CONTRACT.md for the current result shape and remaining work.
+In R2 mode the daemon downloads the immutable source video to temporary worker storage, runs the same CPU ONNX detector, persists the detection-only JSON, and removes the temporary file. The V3 ONNX file is packaged in the worker image at `models/best.onnx`; its SHA-256 must match `ml-artifacts/v3/release/best.onnx`. The legacy FastAPI adapter in `main.py` remains a standalone MOCK_NO_MODEL contract-test adapter and is not part of the active Compose stack. See `documentation/ML_INTEGRATION_CONTRACT.md` for the detection-only result shape and the remaining ByteTrack/behaviour work.
 
 ## Tests
 

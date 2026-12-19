@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 const videoPath = resolve(process.cwd(), 'tests/fixtures/sundu-smoke.webm');
 
-test('a new user can register, create a tank, upload a clip, review the mock result and restore it', async ({ page, context }) => {
+test('a new user can register, create a tank, upload a clip, review the detector result and restore it', async ({ page, context }) => {
   const nonce = randomUUID().slice(0, 8);
   const name = `Sundu E2E ${nonce}`;
   const email = `sundu-e2e-${nonce}@example.test`;
@@ -49,8 +49,9 @@ test('a new user can register, create a tank, upload a clip, review the mock res
   // Worker completion is asynchronous. The UI must retrieve and render the explicit mock result.
   await expect(page).toHaveURL(/\/app\/analysis$/);
   await expect(page.getByText(filename, { exact: true })).toBeVisible();
-  await expect(page.getByText('Model integration pending')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/no fish detection or stress analysis was performed/i)).toBeVisible();
+  await expect(page.getByText('Fish detection complete')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: 'Object detection summary' })).toBeVisible();
+  await expect(page.getByText(/ByteTrack, behaviour metrics and care suggestions are not enabled/i)).toBeVisible();
   await expect(page.getByRole('button', { name: /View original video/ })).toBeVisible();
   await page.getByRole('button', { name: /View original video/ }).click();
   const originalVideo = page.locator('video.analysis-video').first();

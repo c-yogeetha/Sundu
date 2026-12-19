@@ -4,7 +4,7 @@ services:
   - type: web
     name: sundu-api
     runtime: docker
-    branch: main
+    branch: ml/sundu-v3-pipeline
     region: singapore
     plan: free
     dockerContext: .
@@ -54,5 +54,13 @@ services:
         value: "1"
       - key: WORKER_DB_POOL_MAX
         value: "1"
+      - key: SUNDU_ONNX_MODEL_PATH
+        value: /app/worker/models/best.onnx
+      - key: SUNDU_DETECTION_CONFIDENCE
+        value: "0.50"
+      - key: SUNDU_DETECTION_IOU
+        value: "0.60"
+      - key: SUNDU_DETECTION_SAMPLE_FPS
+        value: "8"
       - key: STORAGE_QUOTA_BYTES
         value: "524288000"

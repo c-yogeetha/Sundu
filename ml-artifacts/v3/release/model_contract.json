@@ -1,0 +1,33 @@
+{
+  "task": "single-class fish detector",
+  "class_names": {
+    "0": "fish"
+  },
+  "input": {
+    "shape": [
+      1,
+      3,
+      640,
+      640
+    ],
+    "dtype": "float32",
+    "colour": "RGB scaled 0..1",
+    "preprocessing": "centred letterbox, grey padding 114, BGR-to-RGB"
+  },
+  "output": [
+    {
+      "name": "output0",
+      "shape": [
+        1,
+        5,
+        8400
+      ],
+      "dtype": "tensor(float)"
+    }
+  ],
+  "recommended_conf": 0.5,
+  "nms_iou": 0.6,
+  "decoder": "runtime/onnx_detector.py",
+  "runtime": "onnxruntime CPU",
+  "threshold_selection": "Validation-only selection with <=5% negative-only image false-alarm target"
+}

@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Activity, ArrowLeft, Bell, ChartNoAxesCombined, Check, ChevronDown, CircleHelp, FileVideo, Fish, HardDrive, LayoutDashboard, LogOut, Menu, PanelLeftClose, PanelLeftOpen, Plus, ShieldCheck, UploadCloud, X, RefreshCw, Trash2, RotateCcw, Play, CheckCircle2, LoaderCircle } from 'lucide-react';
 import Brand from '../components/Brand';
 import { api, ApiError } from '../lib/api';
-import type { User, Tank, Analysis, AnalysisStatus, AnalysisResult, EventRecord, NotificationRecord, StorageOverview } from '../lib/api';
+import type { User, Tank, Analysis, AnalysisStatus, AnalysisResult, AnalysisDetectionFrame, EventRecord, NotificationRecord, StorageOverview } from '../lib/api';
 
 const Folder = lazy(() => import('../components/reactbits/Folder'));
 const nav = [
@@ -164,7 +164,7 @@ function Upload({tanks,onSaved}:{tanks:Tank[];onSaved:()=>void}) {
       <fieldset><legend>Camera view</legend><div className="view-choice"><button type="button" className={view==='side'?'selected':''} onClick={()=>setView('side')}><span className="view-diagram side-view"/>Side view</button><button type="button" className={view==='top'?'selected':''} onClick={()=>setView('top')}><span className="view-diagram top-view"/>Top view</button></div><small>Vertical position indicators are available for side-view footage only.</small></fieldset>
       <div className="upload-disclaimer"><ShieldCheck size={16}/> Clips are checked for format, size and readability before analysis.</div>
       {error&&<p className="form-error" role="alert">{error}</p>}{busy&&<div className="upload-progress" role="status"><div><span>Uploading video</span><strong>{uploadProgress}%</strong></div><div className="progress-track"><span style={{width:uploadProgress+'%'}}/></div></div>}<button className="button button-primary upload-submit" disabled={!file||!tanks.length||busy}>{busy?'Uploading securely…':'Upload and analyse'} <ArrowLeft className="rotate-180" size={16}/></button>
-      <p className="form-note">The video uploads directly to private storage. The worker currently returns a clearly labelled placeholder until the trained model is connected.</p>
+      <p className="form-note">The video uploads directly to private storage. Sundu samples the video and runs its fish detector. Bounding boxes are shown on sampled frames; tracking and behaviour analysis are not enabled yet.</p>
     </div></form>
   </div>;
 }
@@ -208,14 +208,40 @@ function AnalysisPage({analyses,onRefresh}:{analyses:Analysis[];onRefresh:()=>vo
           {['QUEUED','RUNNING'].includes(status)&&<><div className="analysis-progress"><div><span>{status==='QUEUED'?'Waiting for worker':'Processing video'}</span><strong>{s?.progress??a.progress}%</strong></div><div className="progress-track"><span style={{width:(s?.progress??a.progress)+'%'}}/></div></div><p className="analysis-tip">{tips[tipIndex]}</p></>}
           {status==='FAILED'&&<p className="form-error">{s?.error||'This video could not be processed. Please try again.'}</p>}
           {high.length>0&&<div className="analysis-alert" role="alert"><strong>Possible stress signs recorded</strong><p>{high.map(e=>e.behaviour).join(' · ')}</p><small>These are behavioural observations, not a veterinary diagnosis.</small></div>}
-          {result&&<div className="analysis-result-note"><strong>{result.mode==='MOCK_NO_MODEL'?'Model integration pending':'Analysis result'}</strong><p>{(result.warnings||[]).join(' ')||'Results are ready.'}</p></div>}
+          {result&&<div className="analysis-result-note"><strong>{result.mode==='MOCK_NO_MODEL'?'Model integration pending':result.mode==='DETECTOR_ONLY'?'Fish detection complete':'Analysis result'}</strong><p>{(result.warnings||[]).join(' ')||'Results are ready.'}</p></div>}
+          {result?.detectionSummary&&<div className="analysis-detection-summary"><h3>Object detection summary</h3><div className="analysis-detection-grid"><div><span>Frames sampled</span><strong>{result.detectionSummary.sampledFrames}</strong></div><div><span>Frames with detections</span><strong>{result.detectionSummary.framesWithDetections}</strong></div><div><span>Fish boxes</span><strong>{result.detectionSummary.totalBoxes}</strong></div><div><span>Peak boxes per frame</span><strong>{result.detectionSummary.peakBoxesPerFrame}</strong></div></div><p>Confidence threshold: {(result.detectionSummary.confidenceThreshold*100).toFixed(0)}% · Mean detection confidence: {typeof result.detectionSummary.meanDetectionConfidence==='number'?(result.detectionSummary.meanDetectionConfidence*100).toFixed(1)+'%':'—'}. Detections are per-frame only; stable fish identities and behaviour metrics are not enabled yet.</p>{(result.detectionFrames?.length||0)>0&&<div className="analysis-detection-frames"><strong>Sampled frames with detections</strong>{result.detectionFrames?.slice(0,6).map(frame=><span key={frame.frameIndex}>Frame {frame.frameIndex} · {frame.timeSec===null?'time unavailable':frame.timeSec.toFixed(2)+'s'} · {frame.detectionCount} fish boxes · top confidence {(Math.max(...frame.boxes.map(box=>box.confidence))*100).toFixed(1)}%</span>)}</div>}</div>}
           {result?.fish?.length>0&&<div className="analysis-fish-grid">{result.fish.map(fish=><div className="analysis-fish-card" key={fish.id}><strong>{fish.id}</strong>{fish.verdict&&<StatusChip status={fish.verdict}/ >}{typeof fish.stressScore==='number'&&<span>Behaviour score: {fish.stressScore}</span>}{fish.faceCrop&&<button className="text-link" onClick={()=>void showCrop(a.id,fish.faceCrop||'')}>View fish crop</button>}{crops[a.id+':'+(fish.faceCrop?.split('/').pop()||'')]&&<img src={crops[a.id+':'+(fish.faceCrop?.split('/').pop()||'')]} alt={fish.id+' crop'}/>}</div>)}</div>}
           {analysisEvents.length>0&&<div className="analysis-events"><h3>Detected behaviour</h3><div className="analysis-table-wrap"><table className="analysis-table"><thead><tr><th>Detected behaviour</th><th>Possible cause</th><th>Suggestion</th></tr></thead><tbody>{analysisEvents.map(event=><tr key={event.id}><td>{event.behaviour}</td><td>{event.possibleCause||'Not specified'}</td><td>{event.suggestion||'No suggestion recorded'}</td></tr>)}</tbody></table></div></div>}
           <div className="analysis-actions"><button className="button button-quiet button-small" onClick={()=>void showVideo(a.id)}><Play size={15}/> View original video</button>{result?.annotatedVideoKey&&<button className="button button-quiet button-small" onClick={()=>void showAnnotated(a.id)}><Play size={15}/> View annotated video</button>}</div>
-          {videos[a.id]&&<video className="analysis-video" controls preload="metadata" src={videos[a.id]}/>}
+          {videos[a.id]&&<DetectionVideo src={videos[a.id]} frames={result?.detectionFrames||[]}/>}
           {annotated[a.id]&&<video className="analysis-video" controls preload="metadata" src={annotated[a.id]}/>}
         </article>;
       })}</div>}
+  </div>;
+}
+
+
+function DetectionVideo({src,frames}:{src:string;frames:AnalysisDetectionFrame[]}) {
+  const [time,setTime]=useState(0);
+  const [dimensions,setDimensions]=useState({width:0,height:0});
+  const active=frames.reduce<AnalysisDetectionFrame|null>((best,frame)=>{
+    const frameTime=frame.timeSec??0;
+    if(!best)return frame;
+    return Math.abs(frameTime-time)<Math.abs((best.timeSec??0)-time)?frame:best;
+  },null);
+  const sampleWindow=1/Math.max(1,frames.length>1?1/Math.max(0.05,(frames[1].timeSec??0.125)-(frames[0].timeSec??0)):8);
+  const showBoxes=!!active&&active.boxes.length>0&&Math.abs((active.timeSec??0)-time)<=Math.max(0.22,sampleWindow*0.65);
+  return <div className="analysis-video-stage">
+    <video className="analysis-video" controls preload="metadata" src={src}
+      onTimeUpdate={event=>setTime(event.currentTarget.currentTime)}
+      onLoadedMetadata={event=>setDimensions({width:event.currentTarget.videoWidth,height:event.currentTarget.videoHeight})}/>
+    {showBoxes&&dimensions.width>0&&dimensions.height>0&&<svg className="analysis-box-overlay" viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} preserveAspectRatio="none" aria-label="Fish detection bounding boxes">
+      {active!.boxes.map((box,index)=><g key={index}>
+        <rect x={box.x1} y={box.y1} width={Math.max(0,box.x2-box.x1)} height={Math.max(0,box.y2-box.y1)} fill="none" stroke="#38e7a4" strokeWidth={Math.max(2,dimensions.width/360)} vectorEffect="non-scaling-stroke"/>
+        <text x={box.x1+4} y={Math.max(16,box.y1-5)} fill="#071d37" stroke="#38e7a4" strokeWidth="0.7" paintOrder="stroke" fontSize={Math.max(13,dimensions.width/65)} fontWeight="700">{`FISH ${(box.confidence*100).toFixed(0)}%`}</text>
+      </g>)}
+    </svg>}
+    {frames.length>0&&<p className="analysis-video-hint">Green boxes appear when playback reaches a sampled frame with a fish detection. Frame-level detections only; tracking is not enabled yet.</p>}
   </div>;
 }
 
