@@ -38,13 +38,13 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--weights", type=Path, required=True, help="Verified starting best.pt")
     parser.add_argument("--run-dir", type=Path, default=Path("/kaggle/working/sundu_v3_runs"))
     parser.add_argument("--recovery-dir", type=Path, default=Path("/kaggle/working/sundu_v3_recovery"))
-    parser.add_argument("--name", default="sundu_v3_yolo11n_640")
-    parser.add_argument("--epochs", type=int, default=45)
-    parser.add_argument("--patience", type=int, default=12)
+    parser.add_argument("--name", default="yolo11n_aquarium_hardneg_40e")
+    parser.add_argument("--epochs", type=int, default=40)
+    parser.add_argument("--patience", type=int, default=10)
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--device", default="0")
-    parser.add_argument("--workers", type=int, default=2)
+    parser.add_argument("--workers", type=int, default=4)
     parser.add_argument("--save-period", type=int, default=5)
     parser.add_argument("--seed", type=int, default=20261219)
     return parser.parse_args()
@@ -125,17 +125,23 @@ def main() -> None:
             save_period=args.save_period,
             seed=args.seed,
             deterministic=False,
-            close_mosaic=10,
+            close_mosaic=8,
             fliplr=0.5,
             flipud=0.1,
-            degrees=10.0,
+            degrees=5.0,
             translate=0.1,
             scale=0.5,
             hsv_h=0.015,
             hsv_s=0.5,
-            hsv_v=0.4,
-            mosaic=1.0,
+            hsv_v=0.35,
+            mosaic=0.7,
             mixup=0.0,
+            optimizer="AdamW",
+            lr0=0.001,
+            lrf=0.01,
+            warmup_epochs=2,
+            cos_lr=True,
+            plots=False,
             verbose=True,
         )
         run_dir = Path(model.trainer.save_dir)
