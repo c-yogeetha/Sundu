@@ -12,9 +12,23 @@ import java.util.UUID;
 @Service
 public class JwtService {
     private final byte[] secret;
-    public JwtService(@Value("${sundu.auth.jwt-secret}") String secret) { this.secret=secret.getBytes(StandardCharsets.UTF_8); if(this.secret.length<32) throw new IllegalStateException("JWT_SECRET must contain at least 32 characters"); }
+    private final long sessionTtlSeconds;
+
+    public JwtService(
+            @Value("${sundu.auth.jwt-secret}") String secret,
+            @Value("${sundu.auth.session-ttl-seconds:2592000}") long sessionTtlSeconds
+    ) {
+        this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        if (this.secret.length < 32) {
+            throw new IllegalStateException("JWT_SECRET must contain at least 32 characters");
+        }
+        if (sessionTtlSeconds < 300 || sessionTtlSeconds > 2_592_000) {
+            throw new IllegalStateException("Session TTL must be between 5 minutes and 30 days");
+        }
+        this.sessionTtlSeconds = sessionTtlSeconds;
+    }
     public String issue(User user) {
-        long exp=Instant.now().plusSeconds(60L*60*24*7).getEpochSecond();
+        long exp=Instant.now().plusSeconds(sessionTtlSeconds).getEpochSecond();
         String header=enc("{\"alg\":\"HS256\",\"typ\":\"JWT\"}");
         String payload=enc("{\"sub\":\""+user.id+"\",\"exp\":"+exp+"}");
         String body=header+"."+payload; return body+"."+sign(body);

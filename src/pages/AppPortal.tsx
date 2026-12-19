@@ -43,8 +43,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       const user=signup ? await api.register(name.trim(),email.trim(),password) : await api.login(email.trim(),password);
       saveDisplayUser(user);
       navigate('/app/overview',{replace:true});
-    } catch(cause) { setError(errorMessage(cause)); }
-    finally { setBusy(false); }
+    } catch(cause) {
+      if (!signup && cause instanceof ApiError && cause.status === 401) {
+        setError('Email or password is incorrect. Check your details and try again.');
+      } else {
+        setError(errorMessage(cause));
+      }
+    } finally { setBusy(false); }
   }
   return <main className="auth-page"><div className="auth-top"><Brand/><Link to="/" className="back-home"><ArrowLeft size={15}/> Back to Sundu</Link></div>
     <div className="auth-layout"><div className="auth-story"><span className="eyebrow">A calmer way to keep watch</span><h1>Care starts<br/>with <em>noticing.</em></h1><p>Bring your fish videos, observations and care history together in one place.</p><div className="auth-fish"><Fish size={110} strokeWidth={.8}/><span className="auth-bubble bubble-a"/><span className="auth-bubble bubble-b"/></div></div>

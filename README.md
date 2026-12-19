@@ -19,6 +19,7 @@ See [backend/README.md](./backend/README.md) for Codespaces setup, API checks an
 ## Implemented backend and frontend functionality
 
 - Registration, login, logout, owner-scoped sessions, JWT HttpOnly cookie and CSRF handling.
+- 30-day maximum JWT session cookie by default (configurable downwards with `SESSION_TTL_SECONDS`); invalid login details are reported separately from expired sessions.
 - Owner-scoped tank and fish management, including active-name uniqueness and archived-name reuse.
 - PostgreSQL schema and Flyway migrations V1–V6.
 - Local multipart upload validation, ffprobe checks, quota accounting and durable PostgreSQL queue submission.

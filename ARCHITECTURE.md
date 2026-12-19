@@ -140,6 +140,8 @@ Keep the API JDBC pool small (default maximum 5, minimum idle 0) and the Daemon 
 - Register with name, email and password; login and logout.
 - Hash passwords with BCrypt.
 - Issue a signed session JWT in an HttpOnly, Secure production cookie.
+- Use a 30-day absolute session maximum by default; `SESSION_TTL_SECONDS` may lower it but is rejected above 30 days or below 5 minutes. JWT expiry and cookie `Max-Age` use the same setting. No separate inactivity timeout is currently enforced.
+- Distinguish invalid login credentials (HTTP 401 from `/api/auth/login`) from an expired authenticated session (HTTP 401 from protected endpoints).
 - Keep the JWT inaccessible to frontend JavaScript.
 - Use the existing CSRF token endpoint and require the token for state-changing requests.
 - Return current-user information from the authenticated account endpoint.
