@@ -165,8 +165,10 @@ def main():
     thresholds = [round(x / 100, 2) for x in range(5, 96, 5)]
     sweep = [image_metrics(val_positive, val_scores, t) for t in thresholds]
     eligible = [m for m in sweep if m["negative_only_image_false_alarm_rate"] <= args.max_negative_fpr]
-    selected = max(eligible, key=lambda x: (x["image_f1"], x["positive_image_detection_rate"], x["threshold"])) if eligible else max(
-        sweep, key=lambda x: (x["image_f1"], -x["negative_only_image_false_alarm_rate"], x["positive_image_detection_rate"])
+    selected = dict(
+        max(eligible, key=lambda x: (x["image_f1"], x["positive_image_detection_rate"], x["threshold"]))
+        if eligible else
+        max(sweep, key=lambda x: (x["image_f1"], -x["negative_only_image_false_alarm_rate"], x["positive_image_detection_rate"]))
     )
     selected["meets_max_negative_fpr_target"] = bool(eligible)
     selected["max_negative_fpr_target"] = args.max_negative_fpr
