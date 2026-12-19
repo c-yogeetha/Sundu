@@ -1,0 +1,80 @@
+{
+  "skipped": {
+    "kaggle_fish_13species": {
+      "bad_label_lines": 0,
+      "tiny_boxes_dropped": 2,
+      "dropped_by_max_images": 5742
+    },
+    "kaggle_deepfish": {
+      "bad_label_lines": 0,
+      "tiny_boxes_dropped": 0,
+      "no_fish_box": 2012,
+      "dropped_by_max_images": 2505
+    },
+    "hf_aquarium_qlnqy": {
+      "bad_label_lines": 0,
+      "tiny_boxes_dropped": 2,
+      "kept_as_no_fish_picture": 303,
+      "image_has_fish_and_other_animals": 184
+    },
+    "hf_peixos_fish": {
+      "bad_label_lines": 0,
+      "tiny_boxes_dropped": 391,
+      "image_has_fish_and_other_animals": 247,
+      "kept_as_no_fish_picture": 6
+    }
+  },
+  "warnings": [
+    "source 'kaggle_fish_13species' is 72% of training images (>40%)"
+  ],
+  "dropped_as_exam_lookalike": 0,
+  "dropped_by_group_cap": 1986,
+  "images_per_split": {
+    "exam": 454,
+    "test": 343,
+    "train": 2736,
+    "val": 344
+  },
+  "boxes_per_split": {
+    "exam": 1071,
+    "test": 1224,
+    "train": 9231,
+    "val": 1135
+  },
+  "empty_label_images_per_split": {
+    "exam": 304,
+    "train": 6
+  },
+  "composition": {
+    "exam": {
+      "hf_aquarium_qlnqy": 454
+    },
+    "test": {
+      "hf_peixos_fish": 35,
+      "kaggle_deepfish": 62,
+      "kaggle_fish_13species": 246
+    },
+    "train": {
+      "hf_peixos_fish": 276,
+      "kaggle_deepfish": 493,
+      "kaggle_fish_13species": 1967
+    },
+    "val": {
+      "hf_peixos_fish": 35,
+      "kaggle_deepfish": 62,
+      "kaggle_fish_13species": 247
+    }
+  },
+  "settings": {
+    "config": "/kaggle/working/recipe.yaml",
+    "out": "/kaggle/working/sundu_dataset",
+    "seed": 0,
+    "max_side": 960,
+    "phash_threshold": 4,
+    "max_per_group": 3,
+    "val": 0.1,
+    "test": 0.1,
+    "min_box": 0.005,
+    "overwrite": false
+  }
+}

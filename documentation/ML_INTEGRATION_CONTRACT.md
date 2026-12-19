@@ -161,3 +161,21 @@ Never return a public permanent URL or a local filesystem path for generated pro
 6. Run an end-to-end test with a known video and compare the returned JSON, crops and annotated video against the model's offline evaluation.
 
 The backend is prepared to accept model results in this shape, but real inference and scientific validation remain separate work.
+
+## 8. Trained detector candidate v2 (18 December 2026)
+
+A first candidate artifact is now stored at ml-artifacts/v2/. Both YOLO26n and YOLO11n were trained for 100 epochs; YOLO11n was selected because its held-out aquarium exam mAP was slightly higher. The package contains best.onnx, best.pt, the NumPy/OpenCV/ONNX Runtime decoder, the model contract, dataset manifest, metrics and SHA-256 checksums.
+
+This is an artifact handoff only. The worker still returns MOCK_NO_MODEL; the detector is not yet wired into local or production processing. The model detects the single class fish only. It does not track fish across frames, calculate behaviour metrics, classify stress, or diagnose disease.
+
+QUALITY WARNING: the ordinary test split looked much stronger than the separate 454-image hand-labelled aquarium exam. The selected YOLO11n achieved exam mAP50 0.2285 and mAP50–95 0.1103. At confidence 0.30, the exam threshold sweep had precision 0.3296, recall 0.2465 and a false-alarm rate of 0.7467 across 304 negative images. This is not adequate for a production aquarium detector. Treat it as an integration candidate for controlled experiments only, and do not display stress scores or behavioural conclusions from detections without a separate, validated tracking/rules pipeline.
+
+The Kaggle run reported 40/40 identical detection counts between ONNX and PyTorch and 40/40 identical counts between the worker decoder and Ultralytics (mean IoU 1.000). A local CPU smoke test also confirmed ONNX session loading and the expected (N, 5) output shape. These checks establish runtime/decoder consistency, not domain-level detection accuracy.
+
+Before enabling this model in the worker, run the integration sequence in section 7 and add fixtures from representative aquarium videos. The model confidence threshold is not a stress threshold.
+
+## 9. Updated Claude Stage 1 / Stage 2 acceptance gap
+
+The v2 candidate does not satisfy the updated Claude Stage 1 judge-set requirement. The exact sources goldfish-e66xa, goldfish-aivvq, and the public Aquarium judge set do not appear by those identifiers in ml-artifacts/v2/dataset_manifest.csv. The existing 454-image hf_aquarium_qlnqy exam source must not be assumed equivalent without provenance proof. The v2 manifest shows Kaggle Fish 13 Species, Kaggle DeepFish and HF Peixos for train/val/test, with hf_aquarium_qlnqy in exam only.
+
+The optional Fraunhofer HHI clips were not evaluated; check licensing and attribution before use. Stage 2 final retraining with the three judge datasets moved into teaching has not been performed. See ml-artifacts/v2/CLAUDE_STAGE1_GAP.md for the dataset counts and exact requested corrections. Do not claim the updated Claude Stage 1/Stage 2 plan is complete.

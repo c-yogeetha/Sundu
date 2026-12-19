@@ -1,0 +1,31 @@
+{
+  "task": "single-class fish detector",
+  "class_names": {
+    "0": "fish"
+  },
+  "input": {
+    "shape": [
+      1,
+      3,
+      640,
+      640
+    ],
+    "dtype": "float32",
+    "colour": "RGB scaled 0..1",
+    "preprocessing": "letterbox: keep aspect ratio, pad with 114 grey, centred"
+  },
+  "output": [
+    [
+      "output0",
+      [
+        1,
+        5,
+        8400
+      ]
+    ]
+  ],
+  "decode": "see runtime/onnx_detector.py (numpy + opencv + onnxruntime only)",
+  "recommended_conf": 0.3,
+  "nms_iou": 0.6,
+  "tracker_hint": "ByteTrack on frames sampled at about 8 per second"
+}

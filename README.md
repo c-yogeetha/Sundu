@@ -76,6 +76,21 @@ npm run test:e2e
 
 The Playwright web server starts the local Compose stack before starting Vite, then the global setup waits for the API health endpoint and creates a short synthetic video fixture. The global teardown removes only test-created accounts and local media.
 
+## Trained fish-detector candidate (v2; not yet integrated)
+
+A first two-model training/evaluation run is available in ml-artifacts/v2/README.md. YOLO26n and YOLO11n were each trained for 100 epochs. YOLO11n was selected because its score on the separate hand-labelled aquarium exam split was slightly better, although YOLO26n was stronger on the ordinary held-out test split.
+
+| Model | Test mAP50 | Test mAP50–95 | Exam mAP50 | Exam mAP50–95 |
+|---|---:|---:|---:|---:|
+| YOLO26n | 0.8983 | 0.5326 | 0.2166 | 0.1062 |
+| YOLO11n (selected candidate) | 0.8795 | 0.5152 | 0.2285 | 0.1103 |
+
+The selected candidate's exam precision/recall were 0.3591/0.3147. At the recommended 0.30 confidence threshold, the threshold sweep measured precision 0.3296, recall 0.2465 and a 0.7467 false-alarm rate on 304 negative exam images. These exam results are weak; this is a research/integration candidate, not a production-approved detector. The training dataset is also imbalanced: one public source contributed 72% of training images.
+
+The packaged ONNX runtime passed a 40-image parity check against PyTorch and a 40-image worker-decoder parity check in the Kaggle run. A separate local CPU smoke test loaded the ONNX model and returned the expected (N, 5) detection-array shape. This verifies model loading/decoder consistency, not detection quality.
+
+The ZIP, .pt checkpoint, .onnx file, runtime adapter, model contract, dataset manifest, checksums and detailed metrics are committed under ml-artifacts/v2/. The backend worker still returns MOCK_NO_MODEL; real video inference, fish tracking, behaviour events and stress scoring have not been integrated. The current v2 run also does not satisfy Claude's updated Stage 1 judge-set requirement: the manifest lacks the specifically named held-out Roboflow goldfish-e66xa, goldfish-aivvq, and public Aquarium sources. The 454-image hf_aquarium_qlnqy exam source is not proven equivalent. Stage 2 retraining with those judge sets moved into teaching is also outstanding. See the exact Stage 1 gap and Claude handoff in ml-artifacts/v2/CLAUDE_STAGE1_GAP.md.
+
 ## AI/model integration status
 
 The backend is ready for a model integration, not a completed inference system. It does not currently load ONNX weights, decode video frames for inference, execute ByteTrack, calculate calibrated stress scores, or generate annotated videos, fish crops, events or notifications. Until the trained model is evaluated and integrated, `MOCK_NO_MODEL` is the correct and deliberate result. Follow [ML_INTEGRATION_CONTRACT.md](./documentation/ML_INTEGRATION_CONTRACT.md) when preparing the model adapter.
