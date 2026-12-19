@@ -263,6 +263,7 @@ def test_local_worker_processes_video_from_shared_volume_without_r2(monkeypatch,
     monkeypatch.setattr(worker_daemon, "LOCAL_STORAGE_ROOT", str(tmp_path))
     monkeypatch.setattr(worker_daemon, "mark_progress", lambda job_id, value: captured.update(progress=value))
     monkeypatch.setattr(worker_daemon, "persist_result", lambda job, result: captured.update(result=result))
+    monkeypatch.setattr(worker_daemon, "prepare_video_for_detection", lambda path, _temp: (path, 1.0, 1.0))
     monkeypatch.setattr(worker_daemon, "analyse_video_detections", lambda *args, **kwargs: {
         "mode": "DETECTOR_ONLY",
         "durationSec": 8.5,
@@ -437,6 +438,7 @@ def test_r2_worker_downloads_video_and_runs_detector_only(monkeypatch, tmp_path)
     def fake_analyse(path, **kwargs):
         assert Path(path).is_file()
         captured["model_path"] = kwargs["model_path"]
+        captured["coordinate_scale"] = (kwargs["coordinate_scale_x"], kwargs["coordinate_scale_y"])
         return {
             "mode": "DETECTOR_ONLY",
             "durationSec": 2.0,
@@ -448,6 +450,7 @@ def test_r2_worker_downloads_video_and_runs_detector_only(monkeypatch, tmp_path)
             "warnings": ["No tracks or behaviour metrics are generated."],
         }
     monkeypatch.setattr(worker_daemon, "analyse_video_detections", fake_analyse)
+    monkeypatch.setattr(worker_daemon, "prepare_video_for_detection", lambda path, _temp: (path, 6.0, 6.0))
     monkeypatch.setattr(worker_daemon, "persist_result", lambda job, result: captured.update(result=result))
 
     job = {
@@ -461,6 +464,7 @@ def test_r2_worker_downloads_video_and_runs_detector_only(monkeypatch, tmp_path)
     assert downloaded["head"] == ("sundu-test", job["stored_filename"])
     assert downloaded["download"] == ("sundu-test", job["stored_filename"])
     assert captured["model_path"] == tmp_path / "best.onnx"
+    assert captured["coordinate_scale"] == (6.0, 6.0)
     assert captured["result"]["mode"] == "DETECTOR_ONLY"
     assert captured["result"]["detectionSummary"]["totalBoxes"] == 3
     assert captured["progress"][0] == 40 and captured["progress"][-1] == 95

@@ -74,6 +74,27 @@ def test_video_inference_samples_frames_and_returns_detection_only_result(monkey
     assert capture.released
 
 
+
+def test_video_inference_scales_boxes_back_to_original_video_coordinates(monkeypatch, tmp_path):
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"fake-container")
+    capture = FakeCapture(clip, fps=30.0, frame_count=2)
+    monkeypatch.setattr(video_inference.cv2, "VideoCapture", lambda *_args: capture)
+
+    result = video_inference.analyse_video_detections(
+        clip,
+        view_type="side",
+        sample_fps=30.0,
+        detector=FakeDetector(),
+        coordinate_scale_x=2.0,
+        coordinate_scale_y=3.0,
+    )
+
+    box = result["detectionFrames"][0]["boxes"][0]
+    assert (box["x1"], box["y1"], box["x2"], box["y2"]) == (4.0, 9.0, 36.0, 57.0)
+    assert capture.released
+
+
 def test_video_inference_rejects_missing_video(tmp_path):
     with pytest.raises(FileNotFoundError):
         video_inference.analyse_video_detections(

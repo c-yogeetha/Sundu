@@ -26,6 +26,6 @@ RUN python3 -m venv /opt/worker-venv \
 
 ENV PATH="/opt/worker-venv/bin:${PATH}"
 ENV SUNDU_ONNX_MODEL_PATH="/app/worker/models/best.onnx"
-ENV JAVA_TOOL_OPTIONS="-Xms48m -Xmx160m -XX:MaxMetaspaceSize=96m -XX:ReservedCodeCacheSize=16m -Xss512k -XX:ActiveProcessorCount=1 -XX:+UseSerialGC"
+ENV JAVA_TOOL_OPTIONS="-Xms24m -Xmx96m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=8m -Xss256k -XX:ActiveProcessorCount=1 -XX:+UseSerialGC -XX:MaxDirectMemorySize=32m"
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
