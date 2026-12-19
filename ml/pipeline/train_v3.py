@@ -119,7 +119,6 @@ def main() -> None:
             pretrained=True,
             amp=True,
             cache=False,
-            plots=True,
             val=True,
             save=True,
             save_period=args.save_period,

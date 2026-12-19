@@ -1,0 +1,18 @@
+{
+  "operating_point_comparison.json": "532defb97a9f83e97b490490ef66d42bfcb3f67095921f06060e002d71291f3e",
+  "best.pt": "2ef84f46aa201e418faacd415cb2dc4fab1627a6f2907d7a5a6fa396fe2d621c",
+  "metrics_v3.json": "3ef4e7f01dbbd60a7b0bec4d237a74b7ae8395c7240d74113219c6ff6cbef1b8",
+  "training_results.csv": "a51fc6a0659af35572be28b5f1f9346ce8d0527f6921800faa25c47e1a583302",
+  "validation_threshold_sweep.csv": "8ba8f3b42222ba526e77172975fb6e071b6e2efb61627decf57b9513e0fdef65",
+  "onnx_validation.json": "2880f1579161684ac9210d49e4d5588a34eb15d6552e5e7f63cc3c7455aaa8d8",
+  "model_contract.json": "94295703a44c0c39bdab85eb531e54b93798ff68abc7cf67deffe19cd0c23986",
+  "labels.json": "42160205d24af00d9ac91ca38e1bbce08d652099efe8efa33752ff3bf0f9dbab",
+  "metrics_v2_same_split.json": "6e0fa80709f72f1b44ede154d8697d0d80ed89382ad4ed8d4e10d0908bafd790",
+  "metrics_v3_conf030.json": "7e9602397f2ae0c470d81aa2e6421bfc513b1996172ef8337b9bfda1c3e06a64",
+  "dataset_report.json": "20b678d7cf3f2a307162ac4c71ff1165b2bf4960bfb1224f0abc8838cef529ae",
+  "metrics_v3_full_report.json": "3ef4e7f01dbbd60a7b0bec4d237a74b7ae8395c7240d74113219c6ff6cbef1b8",
+  "dataset_manifest.csv": "96a2238ea0bf04ee8f4a01fb90b7d0355d8848950b807b46d80037322caaab02",
+  "best.onnx": "ef3f321803746c67aa8bfb4b15806e8e359b1839d17a386a68bf7392ff1d90be",
+  "model_card.md": "131bab1cede607ee4706eabff8d0a27956618b52df3b5b01be390b505ab7b2a2",
+  "runtime/onnx_detector.py": "9f3909c84ea12d19d4678e8314c4117717fdae1ebac154d7620bfcf4e0b8eb8f"
+}

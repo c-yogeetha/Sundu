@@ -54,9 +54,22 @@ After training, evaluate the model. The evaluator chooses its operating threshol
 python /kaggle/working/evaluate_v3.py \
   --weights /kaggle/working/sundu_v3_runs/yolo11n_aquarium_hardneg_40e/weights/best.pt \
   --data /kaggle/temp/sundu_v3_dataset/data.yaml \
-  --output /kaggle/working/sundu_v3_evaluation
+  --output /kaggle/working/sundu_v3_evaluation \
+  --max-negative-fpr 0.05
 ```
 
 ## Current status
 
-This PR contains the reproducible dataset builder, provenance notes and v3 training runner. The current v3 training run is in progress in Kaggle; no final v3 weights, metrics or ONNX compatibility are claimed in this PR yet. Add validated artifacts and test results in a follow-up commit/PR after the run finishes.
+The verified V3 release is in `ml-artifacts/v3/release/`. It contains `best.pt`, `best.onnx`, the runtime decoder, model contract, dataset manifest/report, threshold sweep, training curve data, model card and SHA-256 hashes.
+
+## Validated V3 results (19 Dec 2026)
+
+- Training: 38 epochs completed; best validation mAP50 at epoch 29.
+- Test split: 453 images (392 positive, 61 negative-only), grouped by original video sequence.
+- V3 box metrics: precision 0.8802, recall 0.7705, mAP50 0.8481, mAP50–95 0.4974.
+- Recommended confidence 0.50 selected using validation with a <=5% negative-only image false-alarm target. Validation: 1/45 negatives flagged; 370/399 positive images detected. Held-out test: 4/61 negatives flagged (6.56%); 376/392 positive images detected (95.92%).
+- V2 on the same test split, using its own validation-selected confidence 0.75: 4/61 negatives flagged (6.56%); 300/392 positives detected (76.53%). V3 therefore improves positive-image detection at the same observed test false-alarm count.
+- High-recall alternative: confidence 0.30 gives 381/392 positive detections (97.19%) and 7/61 negative-only false alarms (11.48%) on test.
+- ONNX contract: input `[1,3,640,640]` float32, output `output0 [1,5,8400]`; CPU ONNX Runtime smoke inference returned finite output. The current backend NumPy/OpenCV decoder matched PyTorch detection counts on 10 held-out sample images (87 total boxes in both paths); this is a sample compatibility check, not full numerical equivalence.
+
+This PR still does not claim ByteTrack, behavioural feature extraction or suggestion-rule integration. Those remain the next stage. The exact Claude reference `goldfish-aivvq` is unresolved and is not included or claimed as evaluated.

@@ -148,7 +148,7 @@ def main():
     parser.add_argument("--batch", type=int, default=16)
     parser.add_argument("--device", default="0")
     parser.add_argument("--workers", type=int, default=4)
-    parser.add_argument("--max-negative-fpr", type=float, default=0.10)
+    parser.add_argument("--max-negative-fpr", type=float, default=0.05)
     args = parser.parse_args()
 
     if not args.weights.is_file() or not args.data.is_file():

@@ -1,0 +1,47 @@
+{
+  "split": "same 453-image group-held-out test split",
+  "v2": {
+    "validation_selected_threshold": 0.75,
+    "validation_negative_only_fpr": 0.044444444444444446,
+    "test_false_positives": 4,
+    "test_negative_only_images": 61,
+    "test_negative_only_fpr": 0.06557377049180328,
+    "test_positive_detection_rate": 0.7653061224489796,
+    "test_true_positive_images": 300,
+    "test_false_negative_images": 92,
+    "box_metrics": {
+      "map50": 0.7421910937889786,
+      "map50_95": 0.4284705801780927,
+      "precision": 0.838990844298749,
+      "recall": 0.6847561890725449
+    }
+  },
+  "v3_recommended": {
+    "validation_selected_threshold": 0.5,
+    "validation_negative_only_fpr": 0.022222222222222223,
+    "validation_positive_detection_rate": 0.9273182957393483,
+    "test_false_positives": 4,
+    "test_negative_only_images": 61,
+    "test_negative_only_fpr": 0.06557377049180328,
+    "test_positive_detection_rate": 0.9591836734693877,
+    "test_true_positive_images": 376,
+    "test_false_negative_images": 16,
+    "box_metrics": {
+      "map50": 0.84808981922572,
+      "map50_95": 0.4975514573260577,
+      "precision": 0.8793004258434315,
+      "recall": 0.7705128205128206
+    }
+  },
+  "v3_high_recall_alternative": {
+    "validation_selected_threshold": 0.3,
+    "validation_negative_only_fpr": 0.08888888888888889,
+    "test_false_positives": 7,
+    "test_negative_only_images": 61,
+    "test_negative_only_fpr": 0.11475409836065574,
+    "test_positive_detection_rate": 0.9719387755102041,
+    "test_true_positive_images": 381,
+    "test_false_negative_images": 11
+  },
+  "note": "V2 and V3 thresholds were selected separately using their respective validation sweeps; test images were not used for threshold selection."
+}
