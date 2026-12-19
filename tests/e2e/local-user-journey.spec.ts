@@ -75,6 +75,18 @@ test('a new user can register, create a tank, upload a clip, review the detector
   await expect(page.getByText('Your recycle bin is empty.')).toBeVisible();
 });
 
+test('invalid login credentials are not mislabeled as expired sessions', async ({ page }) => {
+  const nonce = randomUUID().slice(0, 8);
+
+  await page.goto('/app/login');
+  await page.getByLabel('Email address').fill(`missing-${nonce}@example.test`);
+  await page.getByLabel('Password').fill('Sundu-Invalid-Password-123!');
+  await page.getByRole('button', { name: /Sign in/ }).click();
+
+  await expect(page.getByRole('alert')).toContainText('Email or password is incorrect');
+  await expect(page.getByRole('alert')).not.toContainText('session has expired');
+});
+
 test('duplicate registration is rejected by the API and shown to the user', async ({ page }) => {
   const nonce = randomUUID().slice(0, 8);
   const email = `sundu-duplicate-${nonce}@example.test`;

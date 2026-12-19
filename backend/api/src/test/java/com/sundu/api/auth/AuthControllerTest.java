@@ -25,7 +25,7 @@ class AuthControllerTest {
         when(users.saveAndFlush(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
         when(jwt.issue(any(User.class))).thenReturn("signed-session-token");
 
-        AuthController controller = new AuthController(users, passwords, jwt, true);
+        AuthController controller = new AuthController(users, passwords, jwt, true, 30L * 24 * 60 * 60);
         var response = controller.register(new AuthController.RegisterRequest(
                 " Fishkeeper ", "FISHKEEPER@EXAMPLE.COM ", "password123"
         ));
@@ -43,6 +43,7 @@ class AuthControllerTest {
         assertTrue(cookie.contains("HttpOnly"));
         assertTrue(cookie.contains("Secure"));
         assertTrue(cookie.contains("SameSite=Lax"));
+        assertTrue(cookie.contains("Max-Age=2592000"));
     }
 
     @Test
@@ -50,7 +51,7 @@ class AuthControllerTest {
         when(users.findByEmailIgnoreCase("fishkeeper@example.com"))
                 .thenReturn(Optional.of(new User("Existing", "fishkeeper@example.com", "hash")));
 
-        AuthController controller = new AuthController(users, passwords, jwt, false);
+        AuthController controller = new AuthController(users, passwords, jwt, false, 30L * 24 * 60 * 60);
         var response = controller.register(new AuthController.RegisterRequest(
                 "Fishkeeper", "fishkeeper@example.com", "password123"
         ));
@@ -66,7 +67,7 @@ class AuthControllerTest {
         when(passwords.encode("password123")).thenReturn("bcrypt-hash");
         when(users.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("duplicate"));
 
-        AuthController controller = new AuthController(users, passwords, jwt, false);
+        AuthController controller = new AuthController(users, passwords, jwt, false, 30L * 24 * 60 * 60);
         var response = controller.register(new AuthController.RegisterRequest(
                 "Fishkeeper", "fishkeeper@example.com", "password123"
         ));
@@ -76,7 +77,7 @@ class AuthControllerTest {
 
     @Test
     void rejectsPasswordLongerThanBcryptByteLimit() {
-        AuthController controller = new AuthController(users, passwords, jwt, false);
+        AuthController controller = new AuthController(users, passwords, jwt, false, 30L * 24 * 60 * 60);
         var error = assertThrows(ResponseStatusException.class, () ->
                 controller.register(new AuthController.RegisterRequest(
                         "Fishkeeper", "fishkeeper@example.com", "é".repeat(37)

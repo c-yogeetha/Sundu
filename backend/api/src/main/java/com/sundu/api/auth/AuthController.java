@@ -25,7 +25,6 @@ import java.util.Map;
 @RequestMapping("/api/auth")
 public class AuthController {
     private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
-    private static final long SESSION_SECONDS = 60L * 60L * 24L * 7L;
 
     public record RegisterRequest(
             @NotBlank @Size(max = 80) String name,
@@ -42,17 +41,20 @@ public class AuthController {
     private final PasswordEncoder passwords;
     private final JwtService jwt;
     private final boolean secure;
+    private final long sessionTtlSeconds;
 
     public AuthController(
             UserRepository users,
             PasswordEncoder passwords,
             JwtService jwt,
-            @Value("${sundu.auth.cookie-secure:false}") boolean secure
+            @Value("${sundu.auth.cookie-secure:false}") boolean secure,
+            @Value("${sundu.auth.session-ttl-seconds:2592000}") long sessionTtlSeconds
     ) {
         this.users = users;
         this.passwords = passwords;
         this.jwt = jwt;
         this.secure = secure;
+        this.sessionTtlSeconds = sessionTtlSeconds;
     }
 
     @GetMapping("/csrf")
@@ -117,7 +119,7 @@ public class AuthController {
 
     private ResponseEntity<?> loginResponse(User user) {
         return ResponseEntity.ok()
-                .header(HttpHeaders.SET_COOKIE, sessionCookie(jwt.issue(user), SESSION_SECONDS).toString())
+                .header(HttpHeaders.SET_COOKIE, sessionCookie(jwt.issue(user), sessionTtlSeconds).toString())
                 .body(publicUser(user.id, user.name, user.email));
     }
 
