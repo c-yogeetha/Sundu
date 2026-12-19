@@ -1,0 +1,53 @@
+{
+  "model": "Sundu YOLO11n V3 ONNX",
+  "model_sha256": "ef3f321803746c67aa8bfb4b15806e8e359b1839d17a386a68bf7392ff1d90be",
+  "dataset": "Original Sundu exam from Kaggle Sundu dataset input",
+  "images_in_exam": 454,
+  "images_evaluated": 454,
+  "invalid_or_missing_files": [],
+  "ground_truth_fish_boxes": 1071,
+  "box_matching_iou": 0.5,
+  "runtime_config": "Worker-compatible: max detections/frame=50, IoU=0.60",
+  "threshold_results": {
+    "0.3": {
+      "confidence_threshold": 0.3,
+      "max_detections_per_frame": 50,
+      "images_evaluated": 454,
+      "positive_images": 150,
+      "negative_only_images": 304,
+      "positive_images_detected": 138,
+      "positive_images_missed": 12,
+      "negative_only_images_falsely_flagged": 18,
+      "negative_only_images_correctly_rejected": 286,
+      "negative_only_false_alarm_rate": 0.05921052631578947,
+      "ground_truth_fish_boxes": 1071,
+      "predicted_boxes": 1018,
+      "correctly_matched_fish_boxes": 755,
+      "missed_fish_boxes": 316,
+      "extra_false_boxes": 263,
+      "box_precision": 0.7416502946954814,
+      "box_recall": 0.7049486461251168,
+      "box_f1": 0.7228338918142652
+    },
+    "0.5": {
+      "confidence_threshold": 0.5,
+      "max_detections_per_frame": 50,
+      "images_evaluated": 454,
+      "positive_images": 150,
+      "negative_only_images": 304,
+      "positive_images_detected": 128,
+      "positive_images_missed": 22,
+      "negative_only_images_falsely_flagged": 5,
+      "negative_only_images_correctly_rejected": 299,
+      "negative_only_false_alarm_rate": 0.01644736842105263,
+      "ground_truth_fish_boxes": 1071,
+      "predicted_boxes": 685,
+      "correctly_matched_fish_boxes": 602,
+      "missed_fish_boxes": 469,
+      "extra_false_boxes": 83,
+      "box_precision": 0.8788321167883212,
+      "box_recall": 0.5620915032679739,
+      "box_f1": 0.6856492027334852
+    }
+  }
+}
