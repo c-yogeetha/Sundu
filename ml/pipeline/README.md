@@ -16,7 +16,7 @@ Image files are symlinked from Kaggle Input and the HF download. The builder wri
 
 ## Kaggle run
 
-Download `prepare_v3.py` and `train_v3.py` from this feature branch into `/kaggle/working`.
+Download `prepare_v3.py`, `train_v3.py`, and `evaluate_v3.py` from this feature branch into `/kaggle/working`.
 
 Prepare and inspect the dataset:
 
@@ -38,7 +38,7 @@ python /kaggle/working/train_v3.py \
   --recovery-dir /kaggle/working/sundu_v3_recovery
 ```
 
-The default training configuration is 45 maximum epochs, patience 12, 640 resolution, batch 16, one T4 GPU (device 0), no image caching, and a checkpoint-recovery callback that copies `best.pt` and `last.pt` every five epochs. Adjust paths/parameters only after checking the Kaggle session and available disk.
+The default training configuration mirrors the current controlled run: 40 maximum epochs, patience 10, 640 resolution, batch 16, one T4 GPU (device 0), four workers, AdamW with `lr0=0.001`, moderate augmentation, no image caching, and a checkpoint-recovery callback that copies `best.pt` and `last.pt` every five epochs. Adjust paths/parameters only after checking the Kaggle session and available disk.
 
 ## Evaluation rules
 
@@ -47,6 +47,15 @@ The default training configuration is 45 maximum epochs, patience 12, 640 resolu
 - Report precision, recall, mAP50, mAP50–95, positive-image detection rate and negative-only false-alarm rate.
 - The full 454-image exam result is the historical v2 baseline. Since some of those frames enter v3 training, do not report the full 454-image exam as an independent v3 test.
 - The unresolved Claude ID `goldfish-aivvq` must remain disclosed until its exact source/export is verified. Do not silently substitute another project.
+
+After training, evaluate the model. The evaluator chooses its operating threshold using validation only, then reports the independent test metrics and negative-only image false-alarm rate at that threshold:
+
+```bash
+python /kaggle/working/evaluate_v3.py \
+  --weights /kaggle/working/sundu_v3_runs/yolo11n_aquarium_hardneg_40e/weights/best.pt \
+  --data /kaggle/temp/sundu_v3_dataset/data.yaml \
+  --output /kaggle/working/sundu_v3_evaluation
+```
 
 ## Current status
 
