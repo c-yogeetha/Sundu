@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -50,21 +51,21 @@ class UploadIntentControllerTest {
         tank = new Tank(owner, "Main tank", 2, new BigDecimal("80.00"), new BigDecimal("25.0"));
         principal = new CurrentUser(owner.id, owner.name, owner.email);
         authentication = new UsernamePasswordAuthenticationToken(principal, null, List.of());
-        analysis = new Analysis(owner, tank, "clip.mp4", "pending/" + UUID.randomUUID() + ".mp4",
+        analysis = new Analysis(owner, tank, "clip.mp4", "",
                 "side", null, false, null, 400_000, "UPLOADING");
+        analysis.storedFilename = "analyses/" + analysis.id + "/original.mp4";
         analysis.uploadExpiresAt = Instant.now().plusSeconds(300);
         when(analyses.findByIdAndUserIdForUpdate(any(UUID.class), eq(owner.id)))
                 .thenReturn(Optional.of(analysis));
     }
 
     @Test
-    void successfulCompletionMovesVerifiedUploadToImmutableAnalysisKey(@TempDir Path tempDir) throws Exception {
-        String pendingKey = analysis.storedFilename;
-        String finalKey = "analyses/" + analysis.id + "/original.mp4";
+    void successfulCompletionVerifiesTheAlreadyFinalObjectWithoutWritingItAgain(@TempDir Path tempDir) throws Exception {
+        String finalKey = analysis.storedFilename;
         Path temporaryFile = tempDir.resolve("upload.mp4");
         Files.write(temporaryFile, new byte[]{1, 2, 3});
-        when(storage.sizeOf(pendingKey)).thenReturn(analysis.fileSizeBytes);
-        when(storage.downloadToTemp(pendingKey)).thenReturn(temporaryFile);
+        when(storage.sizeOf(finalKey)).thenReturn(analysis.fileSizeBytes);
+        when(storage.downloadToTemp(finalKey)).thenReturn(temporaryFile);
         when(videoProbe.probeDuration(temporaryFile)).thenReturn(new BigDecimal("32.5"));
 
         UploadIntentController controller = controller();
@@ -76,33 +77,33 @@ class UploadIntentControllerTest {
         assertEquals(new BigDecimal("32.5"), analysis.durationSeconds);
         assertNull(analysis.uploadExpiresAt);
         assertEquals(finalKey, analysis.storedFilename);
-        verify(storage).copy(pendingKey, finalKey);
-        verify(storage).delete(pendingKey);
+        verify(storage).sizeOf(finalKey);
+        verify(storage).downloadToTemp(finalKey);
+        verify(storage, never()).delete(finalKey);
         verify(analyses).findByIdAndUserIdForUpdate(analysis.id, owner.id);
         verify(analyses).save(analysis);
         assertFalse(Files.exists(temporaryFile));
     }
 
     @Test
-    void fallsBackToVerifiedFileUploadWhenStorageCopyFails(@TempDir Path tempDir) throws Exception {
-        String pendingKey = analysis.storedFilename;
-        String finalKey = "analyses/" + analysis.id + "/original.mp4";
-        Path temporaryFile = tempDir.resolve("upload.mp4");
-        Files.write(temporaryFile, new byte[]{1, 2, 3});
-        when(storage.sizeOf(pendingKey)).thenReturn(analysis.fileSizeBytes);
-        when(storage.downloadToTemp(pendingKey)).thenReturn(temporaryFile);
-        when(videoProbe.probeDuration(temporaryFile)).thenReturn(new BigDecimal("32.5"));
-        doThrow(new IllegalStateException("CopyObject is unavailable"))
-                .when(storage).copy(pendingKey, finalKey);
+    void uploadIntentSignsThePermanentAnalysisObjectKey() {
+        when(storage.isEnabled()).thenReturn(true);
+        when(tanks.findByIdAndUserId(tank.id, owner.id)).thenReturn(Optional.of(tank));
+        when(users.findByIdForUpdate(owner.id)).thenReturn(Optional.of(owner));
+        when(analyses.countByUserIdAndCreatedAtAfter(eq(owner.id), any(Instant.class))).thenReturn(0L);
+        when(analyses.sumFileSizeBytesByUserId(owner.id)).thenReturn(0L);
 
-        var response = controller().completeUpload(analysis.id, authentication);
+        var request = new UploadIntentController.UploadIntentRequest(
+                "clip.mp4", "video/mp4", 400_000, tank.id, "side", null, false);
+        var response = controller().createUploadIntent(request, authentication);
+        var body = (UploadIntentController.UploadIntentResponse) response.getBody();
 
-        assertEquals(HttpStatus.ACCEPTED, response.getStatusCode());
-        assertEquals("QUEUED", analysis.status);
-        assertEquals(finalKey, analysis.storedFilename);
-        verify(storage).uploadFromFile(finalKey, temporaryFile, "video/mp4");
-        verify(storage).delete(pendingKey);
-        assertFalse(Files.exists(temporaryFile));
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertNotNull(body);
+        assertEquals("UPLOADING", body.status());
+        assertEquals("analyses/" + body.analysisId() + "/original.mp4", body.objectKey());
+        verify(storage).presignPut(body.objectKey(), "video/mp4", Duration.ofMinutes(15));
+        verify(analyses).save(argThat(saved -> saved.storedFilename.equals(body.objectKey())));
     }
 
     @Test

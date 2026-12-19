@@ -135,12 +135,16 @@ public class UploadIntentController {
             throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE,
                     "Your video storage quota is full. Permanently remove an older clip first.");
         }
-        String objectKey = "pending/" + UUID.randomUUID() + "." + extension;
         Instant expiresAt = Instant.now().plus(PUT_LIFETIME);
         String fishName = request.fishName() == null || request.fishName().isBlank()
                 ? null : request.fishName().trim();
-        Analysis analysis = new Analysis(owner, tank, safeName, objectKey, request.viewType(),
+        Analysis analysis = new Analysis(owner, tank, safeName, "", request.viewType(),
                 fishName, Boolean.TRUE.equals(request.seenBefore()), null, request.fileSizeBytes(), "UPLOADING");
+        // Upload directly to the final private key. Altare U3 supports presigned PUT,
+        // HEAD and GET, but its S3-compatible CopyObject and server-side PutObject
+        // operations are not available to this service key.
+        String objectKey = "analyses/" + analysis.id + "/original." + extension;
+        analysis.storedFilename = objectKey;
         analysis.uploadExpiresAt = expiresAt;
         analyses.save(analysis);
 
@@ -204,38 +208,11 @@ public class UploadIntentController {
                     "Videos must be longer than zero and no more than 60 seconds");
         }
 
-        String pendingKey = analysis.storedFilename;
-        String finalKey = "analyses/" + analysis.id + "/original."
-                + extensionOf(analysis.originalFilename);
-        try {
-            // Never let the still-valid presigned PUT URL modify a queued analysis.
-            try {
-                storage.copy(pendingKey, finalKey);
-            } catch (Exception copyException) {
-                // Some S3-compatible providers accept PUT/GET/HEAD but reject CopyObject.
-                // The already-verified local file provides a safe PUT-based promotion fallback.
-                log.warn("Storage-side copy failed for analysis {}; retrying promotion with PUT",
-                        analysis.id, copyException);
-                storage.uploadFromFile(finalKey, temporaryFile,
-                        expectedContentType(extensionOf(analysis.originalFilename)));
-            }
-        } catch (Exception exception) {
-            log.error("Could not finalise uploaded video for analysis {}", analysis.id, exception);
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "The uploaded video could not be finalised in secure storage. Please retry.", exception);
-        } finally {
-            deleteTemporaryFile(temporaryFile);
-        }
-
-        try {
-            storage.delete(pendingKey);
-        } catch (Exception exception) {
-            // The final object is immutable from the browser's point of view. A pending/ R2
-            // lifecycle rule removes this temporary copy once its presigned URL has expired.
-            log.warn("Could not immediately remove pending upload object for analysis {}", analysis.id, exception);
-        }
-
-        analysis.storedFilename = finalKey;
+        // The browser has already written the bytes to the permanent private key.
+        // Completion only performs HEAD/GET verification; no unsupported server-side
+        // copy or second object write is needed.
+        deleteTemporaryFile(temporaryFile);
+        log.info("Verified uploaded video in secure storage for analysis {}", analysis.id);
         analysis.durationSeconds = duration;
         analysis.status = "QUEUED";
         analysis.progress = 0;
