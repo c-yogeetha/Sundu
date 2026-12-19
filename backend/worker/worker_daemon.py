@@ -7,13 +7,15 @@ import signal
 import threading
 import time
 import uuid
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 import boto3
 from botocore.config import Config
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
-from result_contract import mock_result
+from video_inference import analyse_video_detections
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -34,6 +36,13 @@ CLEANUP_INTERVAL_SECONDS = max(60, int(os.getenv("WORKER_CLEANUP_INTERVAL_SECOND
 MAX_ATTEMPTS = max(1, int(os.getenv("WORKER_MAX_ATTEMPTS", "2")))
 DB_POOL_MIN = max(1, int(os.getenv("WORKER_DB_POOL_MIN", "1")))
 DB_POOL_MAX = max(DB_POOL_MIN, int(os.getenv("WORKER_DB_POOL_MAX", "2")))
+ONNX_MODEL_PATH = Path(os.getenv(
+    "SUNDU_ONNX_MODEL_PATH",
+    str(Path(__file__).resolve().parent / "models" / "best.onnx"),
+))
+DETECTION_CONFIDENCE = float(os.getenv("SUNDU_DETECTION_CONFIDENCE", "0.50"))
+DETECTION_IOU = float(os.getenv("SUNDU_DETECTION_IOU", "0.60"))
+DETECTION_SAMPLE_FPS = float(os.getenv("SUNDU_DETECTION_SAMPLE_FPS", "8"))
 
 if STORAGE_MODE not in {"local", "r2"}:
     raise ValueError("STORAGE_MODE must be either local or r2")
@@ -236,22 +245,35 @@ def persist_result(job: dict[str, Any], result: dict[str, Any]) -> None:
         """, (json.dumps(result), annotated_key, job_id))
 
 
-def process_mock(job: dict[str, Any]) -> None:
+def process_r2_detector(job: dict[str, Any]) -> None:
+    """Download the immutable R2 upload to temporary storage and run ONNX detection."""
     job_id = str(job["id"])
     object_key = str(job["stored_filename"])
     head = s3.head_object(Bucket=R2_BUCKET, Key=object_key)
     actual_size = int(head["ContentLength"])
     if actual_size <= 0:
         raise ValueError("Uploaded video object is empty")
-    mark_progress(job_id, 40)
 
-    # Intentionally no detection until the validated ONNX model is integrated.
-    result = mock_result(
-        float(job["duration_seconds"]) if job["duration_seconds"] is not None else None,
-        str(job["view_type"]),
-    )
-    persist_result(job, result)
-    log.info("Analysis %s completed in MOCK_NO_MODEL mode (%s bytes)", job_id, actual_size)
+    mark_progress(job_id, 40)
+    suffix = Path(object_key).suffix or ".video"
+    with TemporaryDirectory(prefix="sundu-analysis-") as temp_dir:
+        video_path = Path(temp_dir) / ("original" + suffix)
+        s3.download_file(R2_BUCKET, object_key, str(video_path))
+        if not video_path.is_file() or video_path.stat().st_size <= 0:
+            raise ValueError("R2 video download was empty")
+        result = analyse_video_detections(
+            video_path,
+            view_type=str(job["view_type"]),
+            duration_hint=float(job["duration_seconds"]) if job["duration_seconds"] is not None else None,
+            model_path=ONNX_MODEL_PATH,
+            confidence=DETECTION_CONFIDENCE,
+            iou=DETECTION_IOU,
+            sample_fps=DETECTION_SAMPLE_FPS,
+            on_progress=lambda value: mark_progress(job_id, value),
+        )
+        mark_progress(job_id, 95)
+        persist_result(job, result)
+    log.info("Analysis %s completed in DETECTOR_ONLY mode (%s bytes)", job_id, actual_size)
 
 
 def local_object_path(object_key: str) -> Any:
@@ -265,8 +287,8 @@ def local_object_path(object_key: str) -> Any:
     return candidate
 
 
-def process_local_mock(job: dict[str, Any]) -> None:
-    # Process a local video from the shared Docker volume and persist a mock result.
+def process_local_detector(job: dict[str, Any]) -> None:
+    """Run the V3 ONNX detector against an uploaded clip in the shared volume."""
     job_id = str(job["id"])
     path = local_object_path(str(job["stored_filename"]))
     if not path.is_file():
@@ -276,13 +298,19 @@ def process_local_mock(job: dict[str, Any]) -> None:
         raise ValueError("Uploaded video object is empty")
     mark_progress(job_id, 40)
 
-    # Deliberately no detection until the validated model artifact is integrated.
-    result = mock_result(
-        float(job["duration_seconds"]) if job["duration_seconds"] is not None else None,
-        str(job["view_type"]),
+    result = analyse_video_detections(
+        path,
+        view_type=str(job["view_type"]),
+        duration_hint=float(job["duration_seconds"]) if job["duration_seconds"] is not None else None,
+        model_path=ONNX_MODEL_PATH,
+        confidence=DETECTION_CONFIDENCE,
+        iou=DETECTION_IOU,
+        sample_fps=DETECTION_SAMPLE_FPS,
+        on_progress=lambda value: mark_progress(job_id, value),
     )
+    mark_progress(job_id, 95)
     persist_result(job, result)
-    log.info("Analysis %s completed in MOCK_NO_MODEL mode (%s bytes)", job_id, actual_size)
+    log.info("Analysis %s completed in DETECTOR_ONLY mode (%s bytes)", job_id, actual_size)
 
 
 def mark_failed(job_id: str, message: str) -> None:
@@ -302,9 +330,9 @@ def process(job: dict[str, Any]) -> None:
     attempt = int(job["attempt_count"])
     try:
         if STORAGE_MODE == "local":
-            process_local_mock(job)
+            process_local_detector(job)
         else:
-            process_mock(job)
+            process_r2_detector(job)
     except Exception:
         log.exception("Job %s failed on persisted attempt %s/%s", job_id, attempt, MAX_ATTEMPTS)
         if attempt < MAX_ATTEMPTS:
@@ -467,7 +495,9 @@ def cleanup_recycle_bin() -> None:
 
 def main() -> None:
     global _database_pool
-    log.info("Sundu inference daemon started (storage=%s, model=MOCK_NO_MODEL)", STORAGE_MODE)
+    log.info("Sundu inference daemon started (storage=%s, model=ONNX:%s, mode=DETECTOR_ONLY)", STORAGE_MODE, ONNX_MODEL_PATH)
+    if not ONNX_MODEL_PATH.is_file():
+        raise FileNotFoundError(f"Sundu ONNX model file is missing: {ONNX_MODEL_PATH}")
     last_cleanup = 0.0
     try:
         while running:

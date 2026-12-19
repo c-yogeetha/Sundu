@@ -11,7 +11,7 @@ This guide describes the checked-out implementation as of 3 December 2026. It do
 | React/Vite frontend | Cloudflare Pages | Public site and signed-in app |
 | Same-origin API proxy | Cloudflare Pages Function | Forwards browser `/api/*` calls to Vercel |
 | API | Vercel Service (container) | Spring Boot 3.5 / Java 21 |
-| Analysis worker | Vercel Daemon (container) | Python polling worker; currently MOCK_NO_MODEL |
+| Analysis worker | Vercel Daemon (container) | Python polling worker; CPU ONNX fish detection only (DETECTOR_ONLY) |
 | Database | Managed PostgreSQL | Durable accounts, tanks, analyses, queue, tracks, events and notifications |
 | Media | Private Cloudflare R2 | Pending uploads, originals, annotated output and crops |
 
@@ -128,6 +128,10 @@ Set these in the Vercel dashboard.
 | `WORKER_MAX_ATTEMPTS` | — | Optional | Default 2 attempts |
 | `WORKER_DB_POOL_MIN` | — | Optional | Default 1 |
 | `WORKER_DB_POOL_MAX` | — | Optional | Default 2 |
+| `SUNDU_ONNX_MODEL_PATH` | — | Optional | Defaults to `/app/models/best.onnx` in the worker image |
+| `SUNDU_DETECTION_CONFIDENCE` | — | Optional | Defaults to `0.50`; V3 validation-selected operating point |
+| `SUNDU_DETECTION_IOU` | — | Optional | Defaults to `0.60` |
+| `SUNDU_DETECTION_SAMPLE_FPS` | — | Optional | Defaults to `8`; sampling cadence for frame detections |
 
 Set Cloudflare Pages environment variable in both Production and Preview:
 
@@ -173,7 +177,7 @@ The worker also tries to delete expired pending objects every 60 seconds and onl
 6. API locks the analysis row, verifies size, downloads to temporary API storage, and runs ffprobe to require a readable video stream and duration between 0 and 60 seconds.
 7. API copies the verified clip to `analyses/<id>/original.<ext>`, removes the staging object, records the final immutable key and sets `QUEUED`.
 8. Daemon claims a job using PostgreSQL `FOR UPDATE SKIP LOCKED`; attempts are persisted in `attempt_count`. Default maximum: 2.
-9. Daemon verifies the R2 object and currently writes a result explicitly marked `MOCK_NO_MODEL`.
+9. Daemon downloads the immutable R2 video to temporary storage, samples frames and runs the packaged CPU ONNX fish detector. It stores `mode=DETECTOR_ONLY`, per-frame boxes and a detection summary; the temporary video is then removed.
 10. Browser polls `GET /api/analyses/{id}`, then reads `GET /api/analyses/{id}/result` and requests short-lived media links.
 
 The Daemon also handles:
@@ -182,7 +186,7 @@ The Daemon also handles:
 - Retry exhaustion (final `FAILED` state).
 - Seven-day recycle-bin deletion of the original and any annotated output, then deletion of the database row.
 
-The worker is not running real ML yet. It does not produce fish detections, tracks, stress scores, crops or annotated MP4s. It must remain honest and return an empty fish list with `MOCK_NO_MODEL` warnings until the model is integrated.
+The worker now runs real V3 ONNX object detection and returns frame-scoped fish boxes/counts in `DETECTOR_ONLY` mode. It intentionally leaves `fish[]` empty: ByteTrack, stable identities, behaviour metrics, stress interpretation, suggestions, crops and annotated MP4s are not implemented yet. Do not interpret frame detections as tracks or stress scores. The deployed Vercel Daemon, its R2 credentials, CPU/memory budget and a real production upload have not yet been verified.
 
 ## 8. API inventory
 

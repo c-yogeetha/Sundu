@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import video_inference
+
+
+class FakeCapture:
+    def __init__(self, _path, fps=30.0, frame_count=60):
+        self.fps = fps
+        self.frame_count = frame_count
+        self.read_count = 0
+        self.released = False
+
+    def isOpened(self):
+        return True
+
+    def get(self, prop):
+        if prop == video_inference.cv2.CAP_PROP_FPS:
+            return self.fps
+        if prop == video_inference.cv2.CAP_PROP_FRAME_COUNT:
+            return self.frame_count
+        return 0
+
+    def read(self):
+        if self.read_count >= self.frame_count:
+            return False, None
+        self.read_count += 1
+        return True, np.zeros((32, 32, 3), dtype=np.uint8)
+
+    def release(self):
+        self.released = True
+
+
+class FakeDetector:
+    def __init__(self):
+        self.calls = 0
+
+    def detect(self, frame):
+        self.calls += 1
+        if self.calls % 2:
+            return np.asarray([[2.0, 3.0, 18.0, 19.0, 0.82]], dtype=np.float32)
+        return np.zeros((0, 5), dtype=np.float32)
+
+
+def test_video_inference_samples_frames_and_returns_detection_only_result(monkeypatch, tmp_path):
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"fake-container")
+    capture = FakeCapture(clip)
+    monkeypatch.setattr(video_inference.cv2, "VideoCapture", lambda _: capture)
+    detector = FakeDetector()
+
+    result = video_inference.analyse_video_detections(
+        clip,
+        view_type="side",
+        duration_hint=2.0,
+        sample_fps=10.0,
+        detector=detector,
+    )
+
+    assert result["mode"] == "DETECTOR_ONLY"
+    assert result["fish"] == []
+    assert result["fps"] == 30.0
+    assert result["durationSec"] == 2.0
+    assert result["detectionSummary"]["sampledFrames"] == 20
+    assert result["detectionSummary"]["framesWithDetections"] == 10
+    assert result["detectionSummary"]["totalBoxes"] == 10
+    assert result["detectionSummary"]["peakBoxesPerFrame"] == 1
+    assert len(result["detectionFrames"]) == 10
+    assert result["detectionFrames"][0]["boxes"][0]["confidence"] == 0.82
+    assert "generatedAt" in result
+    assert any("not linked to stable fish identities" in warning for warning in result["warnings"])
+    assert capture.released
+
+
+def test_video_inference_rejects_missing_video(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        video_inference.analyse_video_detections(
+            tmp_path / "missing.mp4",
+            view_type="top",
+            detector=FakeDetector(),
+        )
+
+
+def test_video_inference_rejects_unreadable_video(monkeypatch, tmp_path):
+    clip = tmp_path / "broken.mp4"
+    clip.write_bytes(b"not a video")
+    capture = FakeCapture(clip, frame_count=0)
+    monkeypatch.setattr(video_inference.cv2, "VideoCapture", lambda _: capture)
+    with pytest.raises(ValueError, match="no decodable frames"):
+        video_inference.analyse_video_detections(
+            clip,
+            view_type="top",
+            detector=FakeDetector(),
+        )
+    assert capture.released

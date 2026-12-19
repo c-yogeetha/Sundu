@@ -1,8 +1,6 @@
 # Sundu ML Integration Contract
 
-**Status:** Backend-side integration contract for the local-first SIP implementation, 12 December 2026.
-
-This document separates the interface that already exists from the inference work that has not been implemented. The current workers return MOCK_NO_MODEL; they do not detect fish, calculate behaviour scores, create crops, or generate annotated video.
+**Status:** Updated 19 December 2026. The PostgreSQL worker now runs the V3 CPU ONNX detector in `DETECTOR_ONLY` mode for local and R2 storage adapters. ByteTrack, stable identities, behaviour scoring, suggestions, crops and annotated video remain unimplemented. The standalone FastAPI test adapter still returns MOCK_NO_MODEL.
 
 ## 1. End-to-end data path
 
@@ -13,11 +11,11 @@ This document separates the interface that already exists from the inference wor
 5. The frontend reads status from GET /api/analyses/{analysisId}, then reads the result from GET /api/analyses/{analysisId}/result.
 6. Track rows, behaviour-event rows and notifications are exposed through their own API resources.
 
-The local Codespaces setup and the future R2 deployment run the same PostgreSQL-polling Python daemon with different storage adapters. Local mode reads from the shared Docker volume; R2 mode checks the immutable object in Cloudflare R2. Both currently use a clearly labelled mock result.
+The local setup and R2 adapter use the same PostgreSQL-polling Python daemon. Local mode reads the shared Docker volume; R2 mode downloads the immutable object to temporary storage. Both call the V3 ONNX detector and persist a clearly labelled DETECTOR_ONLY result.
 
 ## 2. Local Codespaces worker adapter (currently running)
 
-The local Spring API validates the multipart upload, writes the video to the shared /storage volume, and commits an analyses row with status QUEUED. It does not send a transient HTTP job request. The local daemon polls PostgreSQL, claims one queued row with FOR UPDATE SKIP LOCKED, increments attempt_count, and changes status to RUNNING. It resolves stored_filename under LOCAL_STORAGE_ROOT=/storage, rejects path traversal or symlink escape, checks that the file exists and is non-empty, and writes the MOCK_NO_MODEL result and terminal DONE status back to PostgreSQL.
+The local Spring API validates the multipart upload, writes the video to the shared /storage volume, and commits an analyses row with status QUEUED. It does not send a transient HTTP job request. The local daemon polls PostgreSQL, claims one queued row with FOR UPDATE SKIP LOCKED, increments attempt_count, and changes status to RUNNING. It resolves stored_filename under LOCAL_STORAGE_ROOT=/storage, rejects path traversal or symlink escape, checks that the file exists and is non-empty, runs sampled-frame ONNX inference and writes the DETECTOR_ONLY result and terminal DONE status back to PostgreSQL.
 
 The frontend reads status and result directly from the Spring API, which reads the persisted analysis row. The queue and job state survive worker restarts. A job interrupted while RUNNING can be reclaimed after the stale-job timeout while its persisted attempt budget remains. Local recycle-bin media is removed by the same daemon after its seven-day retention.
 
@@ -30,22 +28,34 @@ The same backend/worker/worker_daemon.py process, configured with STORAGE_MODE=r
 - applies a persisted retry budget and stale-job recovery;
 - handles expired upload intents and seven-day recycle-bin cleanup.
 
-In local mode, process_local_mock() checks the file on the shared Docker volume. In R2 mode, process_mock() checks the object with head_object(). Both return MOCK_NO_MODEL. Neither mode currently downloads/decodes video frames or runs inference. The model integration point is the worker processing function, followed by the existing result-persistence path. Cloud credentials, R2, and the deployed daemon have not been configured or verified.
+In local mode, `process_local_detector()` reads the video from the shared Docker volume. In R2 mode, `process_r2_detector()` checks and downloads the object to a temporary directory, runs inference, then removes the temporary file. Both run `video_inference.analyse_video_detections()` with the packaged V3 ONNX model. The R2 credentials and deployed daemon have not been configured or verified.
 
 ## 4. Result JSON consumed by the API and frontend
 
 The frontend's current TypeScript shape is AnalysisResult in src/lib/api.ts:
 
     {
-      "mode": "MOCK_NO_MODEL",
+      "mode": "DETECTOR_ONLY",
       "durationSec": 12.0,
-      "fps": null,
+      "fps": 30.0,
       "viewType": "side",
       "fish": [],
+      "detectionSummary": {
+        "sampledFrames": 96,
+        "framesWithDetections": 42,
+        "totalBoxes": 57,
+        "peakBoxesPerFrame": 2,
+        "meanBoxesPerSampledFrame": 0.5938,
+        "meanDetectionConfidence": 0.78,
+        "sampleFps": 8.0,
+        "confidenceThreshold": 0.5,
+        "iouThreshold": 0.6
+      },
+      "detectionFrames": [],
       "warnings": [
-        "No fish detection or stress analysis was performed."
+        "Object detection only; stable fish identities and behaviour analysis are not enabled."
       ],
-      "generatedAt": "2026-12-12T00:00:00Z"
+      "generatedAt": "2026-12-19T00:00:00Z"
     }
 
 The example above is illustrative. Current mock warning text is defined in backend/worker/result_contract.py for daemon processing; backend/worker/main.py remains a standalone legacy FastAPI test adapter.
@@ -54,13 +64,16 @@ The example above is illustrative. Current mock warning text is defined in backe
 
 | Field | Current contract | Meaning |
 | --- | --- | --- |
-| mode | string | MOCK_NO_MODEL while mock mode is active. The architecture document uses ONNX_RULES as the target real-model mode label. |
+| mode | string | `DETECTOR_ONLY` for the active object-detection stage; the legacy standalone test adapter still uses `MOCK_NO_MODEL`. |
 | durationSec | number or null | Measured clip duration in seconds. |
 | fps | number or null | Source/processing frame rate when measured. |
 | viewType | side or top | User-selected camera view. |
-| fish | array | Fish/track observations. Empty array is correct when no validated detection exists. |
+| fish | array | Stable fish/track observations. It remains empty in DETECTOR_ONLY mode until ByteTrack links frame detections. |
 | warnings | string array | Quality, coverage and model limitations to show the user. |
 | generatedAt | ISO-8601 timestamp | UTC result generation time. |
+| detectionSummary | optional object | Sampled frame count, frames with at least one detection, total boxes, peak boxes per frame, mean confidence, sample rate and configured thresholds. |
+| detectionFrames | optional array | Per-frame target-fish boxes in original-frame pixel coordinates; each entry has frameIndex, timeSec, detectionCount and boxes. At most 50 boxes per sampled frame are returned to bound result size. |
+| modelVersion | optional string | Detector artifact version identifier (`sundu-yolo11n-v3`). |
 | annotatedVideoKey | optional string | Object key for an annotated output stored under this analysis. |
 
 ### Fish entry
@@ -143,9 +156,9 @@ Never return a public permanent URL or a local filesystem path for generated pro
 
 ## 6. Important current limitations
 
-- The local and R2 workers both use a durable PostgreSQL queue and mock-only results.
-- The R2 storage mode and deployed daemon have not been configured or verified.
-- The production daemon currently checks R2 object metadata; it does not yet download frames or execute an ONNX model.
+- The active local and R2 worker code paths use a durable PostgreSQL queue and V3 ONNX `DETECTOR_ONLY` results.
+- The R2 storage mode and deployed daemon have not been configured or verified; code exists, but the production deployment is not yet proven.
+- The active worker samples video frames and executes ONNX inference. Stable tracking, behaviour metrics, care suggestions, crops and annotated video are not implemented.
 - tracks.fish_id is currently persisted as NULL. Track labels are not automatically linked to the user's fish records.
 - stressScore, verdict, metrics, and faceCrop remain in result JSON; the relational mapping currently writes track metrics, tracks, events and notifications. It does not persist a separate calibrated score column.
 - No model, weights, detector class map, tracker configuration, behaviour thresholds or validated score interpretation are supplied by this backend branch.
@@ -153,20 +166,19 @@ Never return a public permanent URL or a local filesystem path for generated pro
 
 ## 7. Handoff sequence when the model is ready
 
-1. Agree the model output fields, score scale, verdict vocabulary, metrics and warning policy with an example generated by the trained model.
-2. Add video download/decode and ONNX inference to the production worker processing function. Keep inference separate from PostgreSQL/R2 orchestration so it can also be called from a local test adapter.
-3. Map detector outputs to stable fish track IDs; calculate only metrics whose definitions and limitations are documented.
-4. Produce the result object described above, plus annotated video/crop objects within the analysis prefix where available.
-5. Run the existing worker persistence tests and add fixtures from the actual model output. Verify tracks, events and notifications in PostgreSQL.
-6. Run an end-to-end test with a known video and compare the returned JSON, crops and annotated video against the model's offline evaluation.
+1. Integrate ByteTrack to map per-frame detections to stable fish track IDs and validate ID switches/track fragmentation on real aquarium clips.
+2. Calculate only behaviour metrics whose definitions, camera-view applicability and limitations are documented; do not infer stress from raw detections.
+3. Define conservative behaviour rules and user suggestions using separately validated evidence. Keep scores/verdicts out until calibrated and tested.
+4. Add optional annotated video/crop generation under the analysis-specific object prefix, then add owner-checked media retrieval tests.
+5. Run a real uploaded-video end-to-end test through the actual local worker and, separately, the configured R2/Vercel deployment. Verify persisted results and frontend rendering.
 
 The backend is prepared to accept model results in this shape, but real inference and scientific validation remain separate work.
 
-## 8. Trained detector candidate v2 (18 December 2026)
+## 8. Previous detector candidate v2 (18 December 2026)
 
 A first candidate artifact is now stored at ml-artifacts/v2/. Both YOLO26n and YOLO11n were trained for 100 epochs; YOLO11n was selected because its held-out aquarium exam mAP was slightly higher. The package contains best.onnx, best.pt, the NumPy/OpenCV/ONNX Runtime decoder, the model contract, dataset manifest, metrics and SHA-256 checksums.
 
-This is an artifact handoff only. The worker still returns MOCK_NO_MODEL; the detector is not yet wired into local or production processing. The model detects the single class fish only. It does not track fish across frames, calculate behaviour metrics, classify stress, or diagnose disease.
+This was the first artifact-only handoff. Its worker placeholder was later replaced by the V3 detector-only path described in section 10. The model detects the single class fish only. It does not track fish across frames, calculate behaviour metrics, classify stress, or diagnose disease.
 
 QUALITY WARNING: the ordinary test split looked much stronger than the separate 454-image hand-labelled aquarium exam. The selected YOLO11n achieved exam mAP50 0.2285 and mAP50–95 0.1103. At confidence 0.30, the exam threshold sweep had precision 0.3296, recall 0.2465 and a false-alarm rate of 0.7467 across 304 negative images. This is not adequate for a production aquarium detector. Treat it as an integration candidate for controlled experiments only, and do not display stress scores or behavioural conclusions from detections without a separate, validated tracking/rules pipeline.
 
@@ -179,3 +191,16 @@ Before enabling this model in the worker, run the integration sequence in sectio
 The v2 candidate does not satisfy the updated Claude Stage 1 judge-set requirement. The exact sources goldfish-e66xa, goldfish-aivvq, and the public Aquarium judge set do not appear by those identifiers in ml-artifacts/v2/dataset_manifest.csv. The existing 454-image hf_aquarium_qlnqy exam source must not be assumed equivalent without provenance proof. The v2 manifest shows Kaggle Fish 13 Species, Kaggle DeepFish and HF Peixos for train/val/test, with hf_aquarium_qlnqy in exam only.
 
 The optional Fraunhofer HHI clips were not evaluated; check licensing and attribution before use. Stage 2 final retraining with the three judge datasets moved into teaching has not been performed. See ml-artifacts/v2/CLAUDE_STAGE1_GAP.md for the dataset counts and exact requested corrections. Do not claim the updated Claude Stage 1/Stage 2 plan is complete.
+
+
+## 10. V3 detector-only worker integration (19 December 2026)
+
+The active PostgreSQL daemon now uses `backend/worker/video_inference.py` and the existing NumPy/OpenCV/ONNX Runtime decoder. The V3 ONNX model is packaged at `backend/worker/models/best.onnx`; it must match the canonical artifact at `ml-artifacts/v3/release/best.onnx` (SHA-256 `ef3f321803746c67aa8bfb4b15806e8e359b1839d17a386a68bf7392ff1d90be`). The daemon is configured with `SUNDU_DETECTION_CONFIDENCE=0.50`, `SUNDU_DETECTION_IOU=0.60` and `SUNDU_DETECTION_SAMPLE_FPS=8` by default.
+
+Local mode reads the uploaded video under `/storage`. R2 mode downloads the immutable source object to a temporary directory and deletes that temporary copy after inference. Both paths decode frames, sample at approximately 8 FPS, run the V3 ONNX detector, and persist a JSON result in the existing analysis row. The frontend renders sampled frames, positive frames, total detections, peak fish count and mean confidence. No raw frame images are returned.
+
+The result mode is `DETECTOR_ONLY`; `fish` remains an empty array until ByteTrack assigns stable track IDs. The optional `detectionSummary` and `detectionFrames` fields are frame-level detections and must not be treated as identities, tracks, stress scores, or care recommendations. No tracks, stress_events or notifications are inserted by this stage.
+
+The model artifact itself has been evaluated on a group-held-out 453-image test split; however, video worker integration still requires an end-to-end run with a real uploaded aquarium video. The Vercel Daemon, R2 credentials, cloud CPU/memory use and production upload flow have not yet been deployed or verified.
+
+Next: add ByteTrack and track-quality diagnostics, then calculate behaviour features only after stable tracks are available. Keep tracker metrics and behaviour-rule validation separate from detector metrics.

@@ -149,7 +149,7 @@ def test_worker_retry_is_persisted_in_queue_for_first_failed_attempt(monkeypatch
     statements = []
     connection = FakeConnection([], statements)
     monkeypatch.setattr(
-        worker_daemon, "process_mock",
+        worker_daemon, "process_r2_detector",
         lambda job: (_ for _ in ()).throw(RuntimeError("simulated failure"))
     )
     monkeypatch.setattr(worker_daemon, "connect", lambda: connection)
@@ -166,7 +166,7 @@ def test_worker_marks_job_failed_after_retry_budget_is_used(monkeypatch):
     statements = []
     connection = FakeConnection([], statements)
     monkeypatch.setattr(
-        worker_daemon, "process_mock",
+        worker_daemon, "process_r2_detector",
         lambda job: (_ for _ in ()).throw(RuntimeError("simulated failure"))
     )
     monkeypatch.setattr(worker_daemon, "connect", lambda: connection)
@@ -263,6 +263,23 @@ def test_local_worker_processes_video_from_shared_volume_without_r2(monkeypatch,
     monkeypatch.setattr(worker_daemon, "LOCAL_STORAGE_ROOT", str(tmp_path))
     monkeypatch.setattr(worker_daemon, "mark_progress", lambda job_id, value: captured.update(progress=value))
     monkeypatch.setattr(worker_daemon, "persist_result", lambda job, result: captured.update(result=result))
+    monkeypatch.setattr(worker_daemon, "analyse_video_detections", lambda *args, **kwargs: {
+        "mode": "DETECTOR_ONLY",
+        "durationSec": 8.5,
+        "fps": 30.0,
+        "viewType": "side",
+        "fish": [],
+        "generatedAt": "2026-12-19T00:00:00Z",
+        "detectionSummary": {
+            "sampledFrames": 68,
+            "framesWithDetections": 52,
+            "totalBoxes": 79,
+            "peakBoxesPerFrame": 3,
+            "confidenceThreshold": 0.5,
+        },
+        "detectionFrames": [],
+        "warnings": ["Detection only; no tracking or behaviour analysis."],
+    })
     job = {
         "id": uuid4(),
         "stored_filename": video.name,
@@ -270,12 +287,13 @@ def test_local_worker_processes_video_from_shared_volume_without_r2(monkeypatch,
         "view_type": "side",
     }
 
-    worker_daemon.process_local_mock(job)
+    worker_daemon.process_local_detector(job)
 
-    assert captured["progress"] == 40
-    assert captured["result"]["mode"] == "MOCK_NO_MODEL"
+    assert captured["progress"] == 95
+    assert captured["result"]["mode"] == "DETECTOR_ONLY"
     assert captured["result"]["durationSec"] == 8.5
     assert captured["result"]["fish"] == []
+    assert captured["result"]["detectionSummary"]["totalBoxes"] == 79
 
 
 def test_local_object_path_rejects_path_traversal_and_symlink_escape(monkeypatch, tmp_path):
@@ -390,3 +408,60 @@ def test_worker_wakeup_signal_sets_the_idle_event():
 
     assert worker_daemon.wake_event.is_set()
     worker_daemon.wake_event.clear()
+
+
+def test_r2_worker_downloads_video_and_runs_detector_only(monkeypatch, tmp_path):
+    import worker_daemon
+
+    downloaded = {}
+    captured = {}
+
+    class FakeR2:
+        def head_object(self, *, Bucket, Key):
+            downloaded["head"] = (Bucket, Key)
+            return {"ContentLength": 5}
+
+        def download_file(self, bucket, key, target):
+            downloaded["download"] = (bucket, key)
+            Path(target).write_bytes(b"video")
+            downloaded["target"] = Path(target)
+
+    from pathlib import Path
+    monkeypatch.setattr(worker_daemon, "s3", FakeR2())
+    monkeypatch.setattr(worker_daemon, "R2_BUCKET", "sundu-test")
+    monkeypatch.setattr(worker_daemon, "ONNX_MODEL_PATH", tmp_path / "best.onnx")
+    monkeypatch.setattr(worker_daemon, "DETECTION_CONFIDENCE", 0.5)
+    monkeypatch.setattr(worker_daemon, "DETECTION_IOU", 0.6)
+    monkeypatch.setattr(worker_daemon, "DETECTION_SAMPLE_FPS", 8.0)
+    monkeypatch.setattr(worker_daemon, "mark_progress", lambda job_id, value: captured.setdefault("progress", []).append(value))
+    def fake_analyse(path, **kwargs):
+        assert Path(path).is_file()
+        captured["model_path"] = kwargs["model_path"]
+        return {
+            "mode": "DETECTOR_ONLY",
+            "durationSec": 2.0,
+            "viewType": "side",
+            "fish": [],
+            "generatedAt": "2026-12-19T00:00:00Z",
+            "detectionSummary": {"sampledFrames": 15, "totalBoxes": 3},
+            "detectionFrames": [],
+            "warnings": ["No tracks or behaviour metrics are generated."],
+        }
+    monkeypatch.setattr(worker_daemon, "analyse_video_detections", fake_analyse)
+    monkeypatch.setattr(worker_daemon, "persist_result", lambda job, result: captured.update(result=result))
+
+    job = {
+        "id": uuid4(),
+        "stored_filename": "analyses/test/original.mp4",
+        "duration_seconds": 2.0,
+        "view_type": "side",
+    }
+    worker_daemon.process_r2_detector(job)
+
+    assert downloaded["head"] == ("sundu-test", job["stored_filename"])
+    assert downloaded["download"] == ("sundu-test", job["stored_filename"])
+    assert captured["model_path"] == tmp_path / "best.onnx"
+    assert captured["result"]["mode"] == "DETECTOR_ONLY"
+    assert captured["result"]["detectionSummary"]["totalBoxes"] == 3
+    assert captured["progress"][0] == 40 and captured["progress"][-1] == 95
+    assert not downloaded["target"].exists(), "temporary video should be deleted after inference"

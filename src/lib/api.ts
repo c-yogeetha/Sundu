@@ -4,7 +4,34 @@ export type FishRecord = { id: string; tankId: string; name: string; notes: stri
 export type Analysis = { id: string; filename: string; tankId: string; viewType: 'side' | 'top'; status: string; progress: number; createdAt: string };
 export type AnalysisStatus = { id: string; status: string; progress: number; error: string; resultAvailable: boolean };
 export type AnalysisFish = { id: string; stressScore?: number; verdict?: string; metrics?: Record<string, number | null>; events?: Array<{ startSec: number; endSec: number; behaviour: string; cause?: string; suggestion?: string; severity?: string }>; faceCrop?: string };
-export type AnalysisResult = { mode: string; durationSec: number | null; fps: number | null; viewType: string; fish: AnalysisFish[]; warnings: string[]; generatedAt: string; annotatedVideoKey?: string };
+export type AnalysisDetectionBox = { x1: number; y1: number; x2: number; y2: number; confidence: number };
+export type AnalysisDetectionFrame = { frameIndex: number; timeSec: number | null; detectionCount: number; boxes: AnalysisDetectionBox[] };
+export type AnalysisDetectionSummary = {
+  sampledFrames: number;
+  framesWithDetections: number;
+  totalBoxes: number;
+  peakBoxesPerFrame: number;
+  meanBoxesPerSampledFrame: number;
+  meanDetectionConfidence: number | null;
+  sampleFps: number | null;
+  confidenceThreshold: number;
+  iouThreshold: number;
+  maxDetectionsPerFrame: number;
+  sourceFpsAvailable: boolean;
+};
+export type AnalysisResult = {
+  mode: string;
+  durationSec: number | null;
+  fps: number | null;
+  viewType: string;
+  fish: AnalysisFish[];
+  warnings: string[];
+  generatedAt: string;
+  annotatedVideoKey?: string;
+  modelVersion?: string;
+  detectionSummary?: AnalysisDetectionSummary;
+  detectionFrames?: AnalysisDetectionFrame[];
+};
 export type EventRecord = { id: string; tankId: string; analysisId: string; trackId: string | null; trackLabel: string | null; startSeconds: number; endSeconds: number; behaviour: string; possibleCause: string | null; suggestion: string | null; severity: 'LOW' | 'MEDIUM' | 'HIGH'; resolved: boolean; createdAt: string };
 export type NotificationRecord = { id: string; analysisId: string | null; eventId: string | null; type: string; title: string; message: string; readAt: string | null; createdAt: string };
 export type StorageItem = { id: string; tankId: string; filename: string; status: string; fileSizeBytes: number; viewType: string; fishName: string | null; createdAt: string; deletedAt: string | null; purgeAt: string | null; errorMessage: string | null };
