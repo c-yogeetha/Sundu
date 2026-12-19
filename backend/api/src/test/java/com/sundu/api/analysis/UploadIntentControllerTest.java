@@ -84,6 +84,28 @@ class UploadIntentControllerTest {
     }
 
     @Test
+    void fallsBackToVerifiedFileUploadWhenStorageCopyFails(@TempDir Path tempDir) throws Exception {
+        String pendingKey = analysis.storedFilename;
+        String finalKey = "analyses/" + analysis.id + "/original.mp4";
+        Path temporaryFile = tempDir.resolve("upload.mp4");
+        Files.write(temporaryFile, new byte[]{1, 2, 3});
+        when(storage.sizeOf(pendingKey)).thenReturn(analysis.fileSizeBytes);
+        when(storage.downloadToTemp(pendingKey)).thenReturn(temporaryFile);
+        when(videoProbe.probeDuration(temporaryFile)).thenReturn(new BigDecimal("32.5"));
+        doThrow(new IllegalStateException("CopyObject is unavailable"))
+                .when(storage).copy(pendingKey, finalKey);
+
+        var response = controller().completeUpload(analysis.id, authentication);
+
+        assertEquals(HttpStatus.ACCEPTED, response.getStatusCode());
+        assertEquals("QUEUED", analysis.status);
+        assertEquals(finalKey, analysis.storedFilename);
+        verify(storage).uploadFromFile(finalKey, temporaryFile, "video/mp4");
+        verify(storage).delete(pendingKey);
+        assertFalse(Files.exists(temporaryFile));
+    }
+
+    @Test
     void expiredUploadIsFailedAndItsReservationReleasedWhenObjectDeletionSucceeds() {
         analysis.uploadExpiresAt = Instant.now().minusSeconds(1);
 

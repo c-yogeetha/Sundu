@@ -189,21 +189,16 @@ public class UploadIntentController {
             temporaryFile = storage.downloadToTemp(analysis.storedFilename);
             duration = videoProbe.probeDuration(temporaryFile);
         } catch (Exception exception) {
+            deleteTemporaryFile(temporaryFile);
+            log.warn("Could not read uploaded video for analysis {}", analysis.id, exception);
             failUploadAndDeleteObject(analysis, "The uploaded video could not be read.");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "This video could not be read. Try a valid MP4, MOV or WebM clip.");
-        } finally {
-            if (temporaryFile != null) {
-                try {
-                    Files.deleteIfExists(temporaryFile);
-                } catch (IOException ignored) {
-                    // The operating system clears the temporary file when the container exits.
-                }
-            }
         }
 
         if (duration.compareTo(BigDecimal.ZERO) <= 0
                 || duration.compareTo(BigDecimal.valueOf(60)) > 0) {
+            deleteTemporaryFile(temporaryFile);
             failUploadAndDeleteObject(analysis, "Videos must be longer than zero and no more than 60 seconds.");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Videos must be longer than zero and no more than 60 seconds");
@@ -214,10 +209,22 @@ public class UploadIntentController {
                 + extensionOf(analysis.originalFilename);
         try {
             // Never let the still-valid presigned PUT URL modify a queued analysis.
-            storage.copy(pendingKey, finalKey);
+            try {
+                storage.copy(pendingKey, finalKey);
+            } catch (Exception copyException) {
+                // Some S3-compatible providers accept PUT/GET/HEAD but reject CopyObject.
+                // The already-verified local file provides a safe PUT-based promotion fallback.
+                log.warn("Storage-side copy failed for analysis {}; retrying promotion with PUT",
+                        analysis.id, copyException);
+                storage.uploadFromFile(finalKey, temporaryFile,
+                        expectedContentType(extensionOf(analysis.originalFilename)));
+            }
         } catch (Exception exception) {
+            log.error("Could not finalise uploaded video for analysis {}", analysis.id, exception);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "The uploaded video could not be finalised in secure storage. Please retry.", exception);
+        } finally {
+            deleteTemporaryFile(temporaryFile);
         }
 
         try {
@@ -329,6 +336,15 @@ public class UploadIntentController {
             analysis.uploadExpiresAt = Instant.now().minusSeconds(1);
         }
         analyses.save(analysis);
+    }
+
+    private void deleteTemporaryFile(Path file) {
+        if (file == null) return;
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException exception) {
+            log.warn("Could not delete temporary upload validation file", exception);
+        }
     }
 
     private CurrentUser currentUser(Authentication authentication) {
