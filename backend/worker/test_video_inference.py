@@ -116,3 +116,18 @@ def test_video_inference_rejects_unreadable_video(monkeypatch, tmp_path):
             detector=FakeDetector(),
         )
     assert capture.released
+
+
+
+def test_release_cached_detector_drops_session_and_trims_allocator(monkeypatch):
+    trimmed = []
+    monkeypatch.setattr(video_inference, "_CACHED_DETECTOR", object())
+    monkeypatch.setattr(video_inference, "_CACHED_DETECTOR_KEY", ("model.onnx", 0.5, 0.6))
+    monkeypatch.setattr(video_inference.gc, "collect", lambda: 1)
+    monkeypatch.setattr(video_inference, "_trim_process_memory", lambda: trimmed.append(True))
+
+    video_inference.release_cached_detector()
+
+    assert video_inference._CACHED_DETECTOR is None
+    assert video_inference._CACHED_DETECTOR_KEY is None
+    assert trimmed == [True]

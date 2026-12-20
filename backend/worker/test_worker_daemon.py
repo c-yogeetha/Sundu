@@ -1,3 +1,4 @@
+import pytest
 import os
 from uuid import uuid4
 
@@ -154,12 +155,15 @@ def test_worker_retry_is_persisted_in_queue_for_first_failed_attempt(monkeypatch
     )
     monkeypatch.setattr(worker_daemon, "connect", lambda: connection)
     failed = []
+    released = []
     monkeypatch.setattr(worker_daemon, "mark_failed", lambda *args: failed.append(args))
+    monkeypatch.setattr(worker_daemon, "release_cached_detector", lambda: released.append(True))
 
     worker_daemon.process({"id": uuid4(), "attempt_count": 1})
 
     assert any("SET status = 'QUEUED'" in sql for sql, _ in statements)
     assert failed == []
+    assert released == [True]
 
 
 def test_worker_marks_job_failed_after_retry_budget_is_used(monkeypatch):
@@ -171,12 +175,15 @@ def test_worker_marks_job_failed_after_retry_budget_is_used(monkeypatch):
     )
     monkeypatch.setattr(worker_daemon, "connect", lambda: connection)
     failed = []
+    released = []
     monkeypatch.setattr(worker_daemon, "mark_failed", lambda *args: failed.append(args))
+    monkeypatch.setattr(worker_daemon, "release_cached_detector", lambda: released.append(True))
 
     worker_daemon.process({"id": uuid4(), "attempt_count": worker_daemon.MAX_ATTEMPTS})
 
     assert failed and "allowed attempts" in failed[0][1]
     assert statements == []
+    assert released == [True]
 
 
 def test_persist_result_writes_track_event_and_notification_for_model_result(monkeypatch):
@@ -469,3 +476,24 @@ def test_r2_worker_downloads_video_and_runs_detector_only(monkeypatch, tmp_path)
     assert captured["result"]["detectionSummary"]["totalBoxes"] == 3
     assert captured["progress"][0] == 40 and captured["progress"][-1] == 95
     assert not downloaded["target"].exists(), "temporary video should be deleted after inference"
+
+
+
+def test_worker_dimension_probe_accepts_4k_and_rejects_oversized_inputs(monkeypatch, tmp_path):
+    import json
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        worker_daemon.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(stdout=json.dumps({"streams": [{"width": 3840, "height": 2160}]})),
+    )
+    assert worker_daemon._probe_video_dimensions(tmp_path / "4k.mp4") == (3840, 2160)
+
+    monkeypatch.setattr(
+        worker_daemon.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(stdout=json.dumps({"streams": [{"width": 8192, "height": 8192}]})),
+    )
+    with pytest.raises(ValueError, match="4K resolution limit"):
+        worker_daemon._probe_video_dimensions(tmp_path / "oversized.mp4")

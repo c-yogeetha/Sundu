@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import ctypes
 import gc
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 import cv2
+
+# Keep OpenCV from creating an oversized native worker pool on the 0.1-CPU service.
+cv2.setNumThreads(1)
 
 from onnx_detector import OnnxFishDetector
 
@@ -27,12 +31,25 @@ def _get_detector(model_path: str | Path, confidence: float, iou: float) -> Onnx
     return _CACHED_DETECTOR
 
 
+def _trim_process_memory() -> None:
+    """Return free glibc arenas to the OS when this Linux worker is memory constrained."""
+    try:
+        trim = ctypes.CDLL("libc.so.6").malloc_trim
+        trim.argtypes = [ctypes.c_size_t]
+        trim.restype = ctypes.c_int
+        trim(0)
+    except (AttributeError, OSError):
+        # Non-glibc runtimes simply rely on normal allocator reclamation.
+        pass
+
+
 def release_cached_detector() -> None:
-    """Release ONNX session memory before a memory-intensive video transcode."""
+    """Drop ONNX Runtime's native session and return freed memory after each video."""
     global _CACHED_DETECTOR, _CACHED_DETECTOR_KEY
     _CACHED_DETECTOR = None
     _CACHED_DETECTOR_KEY = None
     gc.collect()
+    _trim_process_memory()
 
 
 def _open_video_capture(path: Path):

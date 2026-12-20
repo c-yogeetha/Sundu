@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class VideoProbeService {
     private static final long TIMEOUT_SECONDS = 12;
+    private static final long MAX_VIDEO_PIXELS = 3840L * 2160L;
+    private static final int MAX_VIDEO_DIMENSION = 4096;
 
     private final ObjectMapper mapper;
 
@@ -64,9 +66,14 @@ public class VideoProbeService {
         boolean hasVideoStream = false;
         if (streams.isArray()) {
             for (JsonNode stream : streams) {
+                int width = stream.path("width").asInt(0);
+                int height = stream.path("height").asInt(0);
                 if ("video".equals(stream.path("codec_type").asText())
-                        && stream.path("width").asInt(0) > 0
-                        && stream.path("height").asInt(0) > 0) {
+                        && width > 0 && height > 0) {
+                    if (width > MAX_VIDEO_DIMENSION || height > MAX_VIDEO_DIMENSION
+                            || (long) width * height > MAX_VIDEO_PIXELS) {
+                        throw new IOException("The video resolution exceeds the supported 4K limit");
+                    }
                     hasVideoStream = true;
                     break;
                 }

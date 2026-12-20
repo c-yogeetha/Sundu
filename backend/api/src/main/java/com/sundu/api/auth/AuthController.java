@@ -19,12 +19,19 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
     private static final int BCRYPT_MAX_PASSWORD_BYTES = 72;
+    private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+    private static final int MAX_TRACKED_LOGIN_IDENTITIES = 10_000;
+    private static final Duration LOGIN_FAILURE_WINDOW = Duration.ofMinutes(10);
+
+    private record LoginAttemptWindow(Instant startedAt, int attempts) {}
 
     public record RegisterRequest(
             @NotBlank @Size(max = 80) String name,
@@ -42,6 +49,9 @@ public class AuthController {
     private final JwtService jwt;
     private final boolean secure;
     private final long sessionTtlSeconds;
+    // Bounded access-ordered map: login spraying cannot grow process memory without limit.
+    private final Map<String, LoginAttemptWindow> failedLogins =
+            new LinkedHashMap<>(128, 0.75f, true);
 
     public AuthController(
             UserRepository users,
@@ -91,12 +101,20 @@ public class AuthController {
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         validatePasswordBytes(request.password());
 
-        User user = users.findByEmailIgnoreCase(normalizeEmail(request.email())).orElse(null);
+        String email = normalizeEmail(request.email());
+        if (isLoginRateLimited(email)) {
+            return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                    .body(Map.of("error", "Too many failed login attempts. Try again later."));
+        }
+
+        User user = users.findByEmailIgnoreCase(email).orElse(null);
         if (user == null || !passwords.matches(request.password(), user.passwordHash)) {
+            recordFailedLogin(email);
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(Map.of("error", "Email or password is incorrect"));
         }
 
+        clearFailedLogins(email);
         return loginResponse(user);
     }
 
@@ -115,6 +133,40 @@ public class AuthController {
         }
 
         return ResponseEntity.ok(publicUser(user.id(), user.name(), user.email()));
+    }
+
+    private boolean isLoginRateLimited(String email) {
+        synchronized (failedLogins) {
+            LoginAttemptWindow window = failedLogins.get(email);
+            if (window == null) return false;
+            if (!window.startedAt().plus(LOGIN_FAILURE_WINDOW).isAfter(Instant.now())) {
+                failedLogins.remove(email);
+                return false;
+            }
+            return window.attempts() >= MAX_FAILED_LOGIN_ATTEMPTS;
+        }
+    }
+
+    private void recordFailedLogin(String email) {
+        synchronized (failedLogins) {
+            Instant now = Instant.now();
+            LoginAttemptWindow previous = failedLogins.get(email);
+            if (previous == null || !previous.startedAt().plus(LOGIN_FAILURE_WINDOW).isAfter(now)) {
+                failedLogins.put(email, new LoginAttemptWindow(now, 1));
+            } else {
+                failedLogins.put(email, new LoginAttemptWindow(previous.startedAt(), previous.attempts() + 1));
+            }
+            while (failedLogins.size() > MAX_TRACKED_LOGIN_IDENTITIES) {
+                String oldest = failedLogins.keySet().iterator().next();
+                failedLogins.remove(oldest);
+            }
+        }
+    }
+
+    private void clearFailedLogins(String email) {
+        synchronized (failedLogins) {
+            failedLogins.remove(email);
+        }
     }
 
     private ResponseEntity<?> loginResponse(User user) {

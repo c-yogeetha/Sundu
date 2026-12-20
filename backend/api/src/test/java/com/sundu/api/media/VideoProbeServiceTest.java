@@ -48,6 +48,19 @@ class VideoProbeServiceTest {
     }
 
     @Test
+    void rejectsVideoStreamsAboveTheSupported4KPixelLimit() {
+        String json = """
+                {
+                  "streams": [{"codec_type":"video","width":8192,"height":8192}],
+                  "format": {"duration":"42.125"}
+                }
+                """;
+
+        IOException error = assertThrows(IOException.class, () -> VideoProbeService.parseDuration(json, mapper));
+        assertTrue(error.getMessage().contains("4K"));
+    }
+
+    @Test
     void rejectsMissingOrInvalidDuration() {
         String json = """
                 {

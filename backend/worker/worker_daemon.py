@@ -45,6 +45,8 @@ DETECTION_CONFIDENCE = float(os.getenv("SUNDU_DETECTION_CONFIDENCE", "0.50"))
 DETECTION_IOU = float(os.getenv("SUNDU_DETECTION_IOU", "0.60"))
 DETECTION_SAMPLE_FPS = float(os.getenv("SUNDU_DETECTION_SAMPLE_FPS", "8"))
 DETECTION_MAX_SIDE = max(320, min(1280, int(os.getenv("SUNDU_DETECTION_MAX_SIDE", "640"))))
+MAX_VIDEO_PIXELS = 3840 * 2160
+MAX_VIDEO_DIMENSION = 4096
 
 if STORAGE_MODE not in {"local", "r2"}:
     raise ValueError("STORAGE_MODE must be either local or r2")
@@ -266,6 +268,8 @@ def _probe_video_dimensions(video_path: Path) -> tuple[int, int]:
     height = int(streams[0].get("height") or 0)
     if width <= 0 or height <= 0:
         raise ValueError("Uploaded video has invalid frame dimensions")
+    if width > MAX_VIDEO_DIMENSION or height > MAX_VIDEO_DIMENSION or width * height > MAX_VIDEO_PIXELS:
+        raise ValueError("Uploaded video exceeds the supported 4K resolution limit")
     return width, height
 
 
@@ -429,6 +433,10 @@ def process(job: dict[str, Any]) -> None:
                 )
             return
         mark_failed(job_id, "The analysis worker could not process this video after the allowed attempts.")
+    finally:
+        # ONNX Runtime retains a sizable native arena after inference. Do not leave
+        # that memory resident while the API handles unrelated uploads and requests.
+        release_cached_detector()
 
 
 
