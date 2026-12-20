@@ -1,5 +1,9 @@
 FROM python:3.12-slim
 WORKDIR /app
+# The detector preprocessing pipeline uses ffprobe and ffmpeg before ONNX inference.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY worker_daemon.py result_contract.py onnx_detector.py video_inference.py ./
