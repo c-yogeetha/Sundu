@@ -135,12 +135,16 @@ public class UploadIntentController {
             throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE,
                     "Your video storage quota is full. Permanently remove an older clip first.");
         }
-        String objectKey = "pending/" + UUID.randomUUID() + "." + extension;
         Instant expiresAt = Instant.now().plus(PUT_LIFETIME);
         String fishName = request.fishName() == null || request.fishName().isBlank()
                 ? null : request.fishName().trim();
-        Analysis analysis = new Analysis(owner, tank, safeName, objectKey, request.viewType(),
+        Analysis analysis = new Analysis(owner, tank, safeName, "", request.viewType(),
                 fishName, Boolean.TRUE.equals(request.seenBefore()), null, request.fileSizeBytes(), "UPLOADING");
+        // Upload directly to the final private key. Altare U3 supports presigned PUT,
+        // HEAD and GET, but its S3-compatible CopyObject and server-side PutObject
+        // operations are not available to this service key.
+        String objectKey = "analyses/" + analysis.id + "/original." + extension;
+        analysis.storedFilename = objectKey;
         analysis.uploadExpiresAt = expiresAt;
         analyses.save(analysis);
 
@@ -189,46 +193,26 @@ public class UploadIntentController {
             temporaryFile = storage.downloadToTemp(analysis.storedFilename);
             duration = videoProbe.probeDuration(temporaryFile);
         } catch (Exception exception) {
+            deleteTemporaryFile(temporaryFile);
+            log.warn("Could not read uploaded video for analysis {}", analysis.id, exception);
             failUploadAndDeleteObject(analysis, "The uploaded video could not be read.");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "This video could not be read. Try a valid MP4, MOV or WebM clip.");
-        } finally {
-            if (temporaryFile != null) {
-                try {
-                    Files.deleteIfExists(temporaryFile);
-                } catch (IOException ignored) {
-                    // The operating system clears the temporary file when the container exits.
-                }
-            }
         }
 
         if (duration.compareTo(BigDecimal.ZERO) <= 0
                 || duration.compareTo(BigDecimal.valueOf(60)) > 0) {
+            deleteTemporaryFile(temporaryFile);
             failUploadAndDeleteObject(analysis, "Videos must be longer than zero and no more than 60 seconds.");
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Videos must be longer than zero and no more than 60 seconds");
         }
 
-        String pendingKey = analysis.storedFilename;
-        String finalKey = "analyses/" + analysis.id + "/original."
-                + extensionOf(analysis.originalFilename);
-        try {
-            // Never let the still-valid presigned PUT URL modify a queued analysis.
-            storage.copy(pendingKey, finalKey);
-        } catch (Exception exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "The uploaded video could not be finalised in secure storage. Please retry.", exception);
-        }
-
-        try {
-            storage.delete(pendingKey);
-        } catch (Exception exception) {
-            // The final object is immutable from the browser's point of view. A pending/ R2
-            // lifecycle rule removes this temporary copy once its presigned URL has expired.
-            log.warn("Could not immediately remove pending upload object for analysis {}", analysis.id, exception);
-        }
-
-        analysis.storedFilename = finalKey;
+        // The browser has already written the bytes to the permanent private key.
+        // Completion only performs HEAD/GET verification; no unsupported server-side
+        // copy or second object write is needed.
+        deleteTemporaryFile(temporaryFile);
+        log.info("Verified uploaded video in secure storage for analysis {}", analysis.id);
         analysis.durationSeconds = duration;
         analysis.status = "QUEUED";
         analysis.progress = 0;
@@ -329,6 +313,15 @@ public class UploadIntentController {
             analysis.uploadExpiresAt = Instant.now().minusSeconds(1);
         }
         analyses.save(analysis);
+    }
+
+    private void deleteTemporaryFile(Path file) {
+        if (file == null) return;
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException exception) {
+            log.warn("Could not delete temporary upload validation file", exception);
+        }
     }
 
     private CurrentUser currentUser(Authentication authentication) {

@@ -10,7 +10,6 @@ import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
-import software.amazon.awssdk.services.s3.model.CopyObjectRequest;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -19,8 +18,6 @@ import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignReques
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 
 import java.io.IOException;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -111,18 +108,6 @@ public class R2ObjectStorage {
             if (exception instanceof IOException io) throw io;
             throw new IOException("Could not download the uploaded video from R2", exception);
         }
-    }
-
-    public void copy(String sourceKey, String destinationKey) {
-        requireEnabled();
-        String copySource = URLEncoder.encode(bucket + "/" + sourceKey, StandardCharsets.UTF_8)
-                .replace("%2F", "/")
-                .replace("+", "%20");
-        s3.copyObject(CopyObjectRequest.builder()
-                .copySource(copySource)
-                .bucket(bucket)
-                .key(destinationKey)
-                .build());
     }
 
     public void delete(String key) {

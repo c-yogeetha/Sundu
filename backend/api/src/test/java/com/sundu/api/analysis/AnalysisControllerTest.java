@@ -284,8 +284,17 @@ class AnalysisControllerTest {
         }
     }
 
+    @Test
+    void legacyHttpWorkerRequiresAnInternalServiceToken() {
+        assertThrows(IllegalStateException.class, () -> new AnalysisController(
+                analyses, tanks, users, new ObjectMapper(), videoProbe,
+                "/tmp/sundu-test-storage", 524_288_000L,
+                "http://localhost:8001", "http", "local", ""
+        ));
+    }
+
     private AnalysisController controller(Path storageRoot) {
         return new AnalysisController(analyses, tanks, users, new ObjectMapper(), videoProbe,
-                storageRoot.toString(), 524_288_000L, "http://localhost:8001", "http", "local");
+                storageRoot.toString(), 524_288_000L, "http://localhost:8001", "http", "local", "test-worker-token");
     }
 }

@@ -1,12 +1,26 @@
 from __future__ import annotations
 
+import ctypes
+import gc
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
-import cv2
+if TYPE_CHECKING:
+    from onnx_detector import OnnxFishDetector
 
-from onnx_detector import OnnxFishDetector
+_CV2 = None
+
+
+def _get_cv2():
+    """Import OpenCV only when a job reaches frame decoding, not while the worker idles."""
+    global _CV2
+    if _CV2 is None:
+        import cv2
+        # Keep OpenCV from creating an oversized native worker pool on the 0.1-CPU service.
+        cv2.setNumThreads(1)
+        _CV2 = cv2
+    return _CV2
 
 MODEL_VERSION = "sundu-yolo11n-v3"
 DEFAULT_SAMPLE_FPS = 8.0
@@ -21,9 +35,49 @@ def _get_detector(model_path: str | Path, confidence: float, iou: float) -> Onnx
     global _CACHED_DETECTOR, _CACHED_DETECTOR_KEY
     key = (str(Path(model_path).resolve()), float(confidence), float(iou))
     if _CACHED_DETECTOR is None or _CACHED_DETECTOR_KEY != key:
+        # ONNX Runtime, NumPy and OpenCV are loaded only after the FFmpeg
+        # downscale subprocess has exited, reducing the transcode memory peak.
+        from onnx_detector import OnnxFishDetector
         _CACHED_DETECTOR = OnnxFishDetector(key[0], conf=confidence, iou=iou, max_det=DEFAULT_MAX_DETECTIONS_PER_FRAME, threads=1)
         _CACHED_DETECTOR_KEY = key
     return _CACHED_DETECTOR
+
+
+def _trim_process_memory() -> None:
+    """Return free glibc arenas to the OS when this Linux worker is memory constrained."""
+    try:
+        trim = ctypes.CDLL("libc.so.6").malloc_trim
+        trim.argtypes = [ctypes.c_size_t]
+        trim.restype = ctypes.c_int
+        trim(0)
+    except (AttributeError, OSError):
+        # Non-glibc runtimes simply rely on normal allocator reclamation.
+        pass
+
+
+def release_cached_detector() -> None:
+    """Drop ONNX Runtime's native session and return freed memory after each video."""
+    global _CACHED_DETECTOR, _CACHED_DETECTOR_KEY
+    _CACHED_DETECTOR = None
+    _CACHED_DETECTOR_KEY = None
+    gc.collect()
+    _trim_process_memory()
+
+
+def _open_video_capture(path: Path):
+    """Limit FFmpeg decoder threads to avoid per-thread 4K frame buffers."""
+    cv2 = _get_cv2()
+    thread_property = getattr(cv2, "CAP_PROP_N_THREADS", None)
+    if thread_property is not None:
+        try:
+            capture = cv2.VideoCapture(str(path), cv2.CAP_FFMPEG, [thread_property, 1])
+            if capture.isOpened():
+                return capture
+            capture.release()
+        except (TypeError, cv2.error):
+            # Older OpenCV builds and test doubles may not support open-time parameters.
+            pass
+    return cv2.VideoCapture(str(path))
 
 
 def analyse_video_detections(
@@ -36,6 +90,8 @@ def analyse_video_detections(
     iou: float = DEFAULT_IOU,
     sample_fps: float = DEFAULT_SAMPLE_FPS,
     detector: OnnxFishDetector | None = None,
+    coordinate_scale_x: float = 1.0,
+    coordinate_scale_y: float = 1.0,
     on_progress: Callable[[int], None] | None = None,
 ) -> dict[str, Any]:
     """Run the V3 ONNX detector on sampled video frames without inventing tracks.
@@ -49,18 +105,22 @@ def analyse_video_detections(
         raise ValueError("iou must be between 0 and 1")
     if sample_fps <= 0:
         raise ValueError("sample_fps must be positive")
+    if coordinate_scale_x <= 0 or coordinate_scale_y <= 0:
+        raise ValueError("coordinate scales must be positive")
 
     path = Path(video_path)
     if not path.is_file() or path.stat().st_size <= 0:
         raise FileNotFoundError(f"Video file is missing or empty: {path}")
 
+    # Decode and infer only after the caller has finished memory-heavy preprocessing.
+    cv2 = _get_cv2()
     model = detector
     if model is None:
         if model_path is None:
             raise ValueError("model_path is required when no detector instance is supplied")
         model = _get_detector(model_path, confidence, iou)
 
-    cap = cv2.VideoCapture(str(path))
+    cap = _open_video_capture(path)
     if not cap.isOpened():
         cap.release()
         raise ValueError("Uploaded video could not be decoded by OpenCV")
@@ -99,6 +159,11 @@ def analyse_video_detections(
 
             if frame_index % stride == 0:
                 boxes = model.detect(frame)
+                if len(boxes) and (coordinate_scale_x != 1.0 or coordinate_scale_y != 1.0):
+                    # Restore original-video pixel coordinates for the browser SVG overlay.
+                    boxes = boxes.copy()
+                    boxes[:, [0, 2]] *= coordinate_scale_x
+                    boxes[:, [1, 3]] *= coordinate_scale_y
                 sampled_frames += 1
                 count = int(len(boxes))
                 if count:

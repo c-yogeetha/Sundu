@@ -5,6 +5,8 @@ import { expect, test } from '@playwright/test';
 const videoPath = resolve(process.cwd(), 'tests/fixtures/sundu-smoke.webm');
 
 test('a new user can register, create a tank, upload a clip, review the detector result and restore it', async ({ page, context }) => {
+  // First ONNX Runtime session creation can be slow on a cold, shared CI runner.
+  test.setTimeout(360_000);
   const nonce = randomUUID().slice(0, 8);
   const name = `Sundu E2E ${nonce}`;
   const email = `sundu-e2e-${nonce}@example.test`;
@@ -46,10 +48,27 @@ test('a new user can register, create a tank, upload a clip, review the detector
   await page.getByLabel('Choose a tank').selectOption({ label: tankName });
   await page.getByRole('button', { name: /Upload and analyse/ }).click();
 
-  // Worker completion is asynchronous. The UI must retrieve and render the explicit mock result.
+  // Worker completion is asynchronous and runs the real ONNX detector. Poll the
+  // authenticated API state so a FAILED job reports its actual reason instead of
+  // looking like a generic UI timeout. Cold CI runners get a bounded five-minute window.
   await expect(page).toHaveURL(/\/app\/analysis$/);
   await expect(page.getByText(filename, { exact: true })).toBeVisible();
-  await expect(page.getByText('Fish detection complete')).toBeVisible({ timeout: 30_000 });
+  const analysisId = await page.evaluate(async (uploadedFilename) => {
+    const response = await fetch('/api/analyses');
+    if (!response.ok) throw new Error(`Could not list analyses: HTTP ${response.status}`);
+    const items = await response.json() as Array<{ id: string; filename: string }>;
+    const analysis = items.find(item => item.filename === uploadedFilename);
+    if (!analysis) throw new Error(`Uploaded analysis ${uploadedFilename} was not returned by the API`);
+    return analysis.id;
+  }, filename);
+  await expect.poll(async () => page.evaluate(async (id) => {
+    const response = await fetch(`/api/analyses/${id}`);
+    if (!response.ok) throw new Error(`Could not read analysis status: HTTP ${response.status}`);
+    const status = await response.json() as { status: string; error?: string };
+    if (status.status === 'FAILED') throw new Error(`Analysis worker failed: ${status.error || 'No error detail returned'}`);
+    return status.status;
+  }, analysisId), { timeout: 300_000, intervals: [1_000, 2_000, 3_000, 5_000] }).toBe('DONE');
+  await expect(page.getByText('Fish detection complete')).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('heading', { name: 'Object detection summary' })).toBeVisible();
   await expect(page.getByText(/ByteTrack, behaviour metrics and care suggestions are not enabled/i)).toBeVisible();
   await expect(page.getByRole('button', { name: /View original video/ })).toBeVisible();

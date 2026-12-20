@@ -30,6 +30,8 @@ services:
         value: "true"
       - key: SUNDU_FRONTEND_ORIGIN
         value: https://sundu-8g0.pages.dev
+      - key: SUNDU_FRONTEND_ORIGINS
+        value: https://sundu-8g0.pages.dev,https://ml-sundu-v3-pipeline.sundu-8g0.pages.dev
       - key: STORAGE_MODE
         value: r2
       - key: R2_ENDPOINT

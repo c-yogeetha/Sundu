@@ -62,6 +62,8 @@ class OnnxFishDetector:
         so = ort.SessionOptions()
         if threads:
             so.intra_op_num_threads = int(threads)
+            so.inter_op_num_threads = int(threads)
+        so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
         self.session = ort.InferenceSession(str(model_path), sess_options=so, providers=["CPUExecutionProvider"])
         inp = self.session.get_inputs()[0]
         self.input_name = inp.name

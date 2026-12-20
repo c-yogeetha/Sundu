@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import signal
+import subprocess
 import threading
 import time
 import uuid
@@ -15,7 +16,7 @@ import boto3
 from botocore.config import Config
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
-from video_inference import analyse_video_detections
+from video_inference import analyse_video_detections, release_cached_detector
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -43,6 +44,9 @@ ONNX_MODEL_PATH = Path(os.getenv(
 DETECTION_CONFIDENCE = float(os.getenv("SUNDU_DETECTION_CONFIDENCE", "0.50"))
 DETECTION_IOU = float(os.getenv("SUNDU_DETECTION_IOU", "0.60"))
 DETECTION_SAMPLE_FPS = float(os.getenv("SUNDU_DETECTION_SAMPLE_FPS", "8"))
+DETECTION_MAX_SIDE = max(320, min(1280, int(os.getenv("SUNDU_DETECTION_MAX_SIDE", "640"))))
+MAX_VIDEO_PIXELS = 3840 * 2160
+MAX_VIDEO_DIMENSION = 4096
 
 if STORAGE_MODE not in {"local", "r2"}:
     raise ValueError("STORAGE_MODE must be either local or r2")
@@ -245,6 +249,79 @@ def persist_result(job: dict[str, Any], result: dict[str, Any]) -> None:
         """, (json.dumps(result), annotated_key, job_id))
 
 
+def _probe_video_dimensions(video_path: Path) -> tuple[int, int]:
+    """Read source dimensions without decoding full-resolution frames into OpenCV."""
+    completed = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-select_streams", "v:0",
+            "-show_entries", "stream=width,height", "-of", "json", str(video_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    streams = json.loads(completed.stdout).get("streams") or []
+    if not streams:
+        raise ValueError("Uploaded video has no readable video stream")
+    width = int(streams[0].get("width") or 0)
+    height = int(streams[0].get("height") or 0)
+    if width <= 0 or height <= 0:
+        raise ValueError("Uploaded video has invalid frame dimensions")
+    if width > MAX_VIDEO_DIMENSION or height > MAX_VIDEO_DIMENSION or width * height > MAX_VIDEO_PIXELS:
+        raise ValueError("Uploaded video exceeds the supported 4K resolution limit")
+    return width, height
+
+
+def prepare_video_for_detection(video_path: Path, temp_dir: Path) -> tuple[Path, float, float]:
+    """Create a bounded-memory detector copy and scales back to source pixels.
+
+    The original upload remains untouched in object storage. FFmpeg decodes with one
+    thread and resizes only the temporary analysis copy, preserving frame rate.
+    """
+    # Do not hold ONNX Runtime's session while FFmpeg allocates decoder buffers.
+    release_cached_detector()
+    original_width, original_height = _probe_video_dimensions(video_path)
+    prepared_path = temp_dir / "inference.mp4"
+    filter_arg = (
+        f"scale={DETECTION_MAX_SIDE}:{DETECTION_MAX_SIDE}:"
+        "force_original_aspect_ratio=decrease:flags=bilinear"
+    )
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                "-threads", "1", "-i", str(video_path),
+                "-vf", filter_arg,
+                "-an", "-sn", "-dn",
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
+                "-threads", "1", "-filter_threads", "1", "-fps_mode", "passthrough",
+                str(prepared_path),
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+    except FileNotFoundError as error:
+        raise RuntimeError("FFmpeg is required for memory-safe video analysis") from error
+    except subprocess.CalledProcessError as error:
+        message = (error.stderr or "FFmpeg could not prepare the video")[-500:]
+        raise ValueError(f"Video preprocessing failed: {message}") from error
+
+    if not prepared_path.is_file() or prepared_path.stat().st_size <= 0:
+        raise ValueError("FFmpeg produced an empty detector input")
+    prepared_width, prepared_height = _probe_video_dimensions(prepared_path)
+    scale_x = original_width / prepared_width
+    scale_y = original_height / prepared_height
+    log.info(
+        "Prepared detector input for %s: %sx%s -> %sx%s (coordinate scales %.4f x %.4f)",
+        video_path.name, original_width, original_height, prepared_width, prepared_height,
+        scale_x, scale_y,
+    )
+    return prepared_path, scale_x, scale_y
+
+
 def process_r2_detector(job: dict[str, Any]) -> None:
     """Download the immutable R2 upload to temporary storage and run ONNX detection."""
     job_id = str(job["id"])
@@ -261,14 +338,17 @@ def process_r2_detector(job: dict[str, Any]) -> None:
         s3.download_file(R2_BUCKET, object_key, str(video_path))
         if not video_path.is_file() or video_path.stat().st_size <= 0:
             raise ValueError("R2 video download was empty")
+        detector_path, scale_x, scale_y = prepare_video_for_detection(video_path, Path(temp_dir))
         result = analyse_video_detections(
-            video_path,
+            detector_path,
             view_type=str(job["view_type"]),
             duration_hint=float(job["duration_seconds"]) if job["duration_seconds"] is not None else None,
             model_path=ONNX_MODEL_PATH,
             confidence=DETECTION_CONFIDENCE,
             iou=DETECTION_IOU,
             sample_fps=DETECTION_SAMPLE_FPS,
+            coordinate_scale_x=scale_x,
+            coordinate_scale_y=scale_y,
             on_progress=lambda value: mark_progress(job_id, value),
         )
         mark_progress(job_id, 95)
@@ -298,16 +378,20 @@ def process_local_detector(job: dict[str, Any]) -> None:
         raise ValueError("Uploaded video object is empty")
     mark_progress(job_id, 40)
 
-    result = analyse_video_detections(
-        path,
-        view_type=str(job["view_type"]),
-        duration_hint=float(job["duration_seconds"]) if job["duration_seconds"] is not None else None,
-        model_path=ONNX_MODEL_PATH,
-        confidence=DETECTION_CONFIDENCE,
-        iou=DETECTION_IOU,
-        sample_fps=DETECTION_SAMPLE_FPS,
-        on_progress=lambda value: mark_progress(job_id, value),
-    )
+    with TemporaryDirectory(prefix="sundu-analysis-") as temp_dir:
+        detector_path, scale_x, scale_y = prepare_video_for_detection(path, Path(temp_dir))
+        result = analyse_video_detections(
+            detector_path,
+            view_type=str(job["view_type"]),
+            duration_hint=float(job["duration_seconds"]) if job["duration_seconds"] is not None else None,
+            model_path=ONNX_MODEL_PATH,
+            confidence=DETECTION_CONFIDENCE,
+            iou=DETECTION_IOU,
+            sample_fps=DETECTION_SAMPLE_FPS,
+            coordinate_scale_x=scale_x,
+            coordinate_scale_y=scale_y,
+            on_progress=lambda value: mark_progress(job_id, value),
+        )
     mark_progress(job_id, 95)
     persist_result(job, result)
     log.info("Analysis %s completed in DETECTOR_ONLY mode (%s bytes)", job_id, actual_size)
@@ -349,6 +433,10 @@ def process(job: dict[str, Any]) -> None:
                 )
             return
         mark_failed(job_id, "The analysis worker could not process this video after the allowed attempts.")
+    finally:
+        # ONNX Runtime retains a sizable native arena after inference. Do not leave
+        # that memory resident while the API handles unrelated uploads and requests.
+        release_cached_detector()
 
 
 

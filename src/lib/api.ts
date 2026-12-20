@@ -141,7 +141,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  // Wake the sleeping free-tier API while the user enters credentials.
+  // Warm the free-tier API while the user is entering credentials.
   async warm() { await getCsrf(); },
   async me() { return request<User>('/api/auth/me'); },
   async login(email: string, password: string) {
