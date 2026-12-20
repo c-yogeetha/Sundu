@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import cv2
 import numpy as np
 import pytest
 
@@ -17,9 +18,9 @@ class FakeCapture:
         return True
 
     def get(self, prop):
-        if prop == video_inference.cv2.CAP_PROP_FPS:
+        if prop == cv2.CAP_PROP_FPS:
             return self.fps
-        if prop == video_inference.cv2.CAP_PROP_FRAME_COUNT:
+        if prop == cv2.CAP_PROP_FRAME_COUNT:
             return self.frame_count
         return 0
 
@@ -48,7 +49,7 @@ def test_video_inference_samples_frames_and_returns_detection_only_result(monkey
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"fake-container")
     capture = FakeCapture(clip)
-    monkeypatch.setattr(video_inference.cv2, "VideoCapture", lambda _: capture)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _: capture)
     detector = FakeDetector()
 
     result = video_inference.analyse_video_detections(
@@ -79,7 +80,7 @@ def test_video_inference_scales_boxes_back_to_original_video_coordinates(monkeyp
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"fake-container")
     capture = FakeCapture(clip, fps=30.0, frame_count=2)
-    monkeypatch.setattr(video_inference.cv2, "VideoCapture", lambda *_args: capture)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda *_args: capture)
 
     result = video_inference.analyse_video_detections(
         clip,
@@ -108,7 +109,7 @@ def test_video_inference_rejects_unreadable_video(monkeypatch, tmp_path):
     clip = tmp_path / "broken.mp4"
     clip.write_bytes(b"not a video")
     capture = FakeCapture(clip, frame_count=0)
-    monkeypatch.setattr(video_inference.cv2, "VideoCapture", lambda _: capture)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _: capture)
     with pytest.raises(ValueError, match="no decodable frames"):
         video_inference.analyse_video_detections(
             clip,
@@ -131,3 +132,25 @@ def test_release_cached_detector_drops_session_and_trims_allocator(monkeypatch):
     assert video_inference._CACHED_DETECTOR is None
     assert video_inference._CACHED_DETECTOR_KEY is None
     assert trimmed == [True]
+
+
+
+def test_video_inference_import_does_not_load_native_ml_libraries():
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    code = (
+        "import sys; import video_inference; "
+        "blocked = {'cv2', 'numpy', 'onnxruntime', 'onnx_detector'} & set(sys.modules); "
+        "assert not blocked, f'heavy modules imported at idle: {blocked}'"
+    )
+    subprocess.run(
+        [sys.executable, "-c", code],
+        check=True,
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).resolve().parent,
+        env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parent)},
+    )

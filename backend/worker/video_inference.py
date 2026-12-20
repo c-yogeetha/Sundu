@@ -4,14 +4,23 @@ import ctypes
 import gc
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
-import cv2
+if TYPE_CHECKING:
+    from onnx_detector import OnnxFishDetector
 
-# Keep OpenCV from creating an oversized native worker pool on the 0.1-CPU service.
-cv2.setNumThreads(1)
+_CV2 = None
 
-from onnx_detector import OnnxFishDetector
+
+def _get_cv2():
+    """Import OpenCV only when a job reaches frame decoding, not while the worker idles."""
+    global _CV2
+    if _CV2 is None:
+        import cv2
+        # Keep OpenCV from creating an oversized native worker pool on the 0.1-CPU service.
+        cv2.setNumThreads(1)
+        _CV2 = cv2
+    return _CV2
 
 MODEL_VERSION = "sundu-yolo11n-v3"
 DEFAULT_SAMPLE_FPS = 8.0
@@ -26,6 +35,9 @@ def _get_detector(model_path: str | Path, confidence: float, iou: float) -> Onnx
     global _CACHED_DETECTOR, _CACHED_DETECTOR_KEY
     key = (str(Path(model_path).resolve()), float(confidence), float(iou))
     if _CACHED_DETECTOR is None or _CACHED_DETECTOR_KEY != key:
+        # ONNX Runtime, NumPy and OpenCV are loaded only after the FFmpeg
+        # downscale subprocess has exited, reducing the transcode memory peak.
+        from onnx_detector import OnnxFishDetector
         _CACHED_DETECTOR = OnnxFishDetector(key[0], conf=confidence, iou=iou, max_det=DEFAULT_MAX_DETECTIONS_PER_FRAME, threads=1)
         _CACHED_DETECTOR_KEY = key
     return _CACHED_DETECTOR
@@ -54,6 +66,7 @@ def release_cached_detector() -> None:
 
 def _open_video_capture(path: Path):
     """Limit FFmpeg decoder threads to avoid per-thread 4K frame buffers."""
+    cv2 = _get_cv2()
     thread_property = getattr(cv2, "CAP_PROP_N_THREADS", None)
     if thread_property is not None:
         try:
@@ -99,6 +112,8 @@ def analyse_video_detections(
     if not path.is_file() or path.stat().st_size <= 0:
         raise FileNotFoundError(f"Video file is missing or empty: {path}")
 
+    # Decode and infer only after the caller has finished memory-heavy preprocessing.
+    cv2 = _get_cv2()
     model = detector
     if model is None:
         if model_path is None:
