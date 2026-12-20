@@ -32,7 +32,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const navigate = useNavigate();
   const [name,setName]=useState(''); const [email,setEmail]=useState(''); const [password,setPassword]=useState('');
   const [busy,setBusy]=useState(false); const [error,setError]=useState('');
+  const [apiWarmed,setApiWarmed]=useState(false);
   const signup=mode==='signup';
+  useEffect(()=>{
+    let active=true;
+    void api.warm().then(()=>{if(active)setApiWarmed(true);}).catch(()=>{if(active)setApiWarmed(false);});
+    return ()=>{active=false;};
+  },[]);
   async function submit(e:FormEvent) {
     e.preventDefault(); setError('');
     if (!email.includes('@') || password.length<8 || (signup && !name.trim())) {
@@ -57,8 +63,9 @@ export function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
         {signup&&<label>Your name<input value={name} onChange={e=>setName(e.target.value)} placeholder="How should we call you?" autoComplete="name" required maxLength={80}/></label>}
         <label>Email address<input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@example.com" autoComplete="email" required/></label>
         <label>Password<input type="password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" autoComplete={signup?'new-password':'current-password'} required minLength={8}/></label>
+        {!apiWarmed&&!error&&<p className="form-note" role="status">Connecting to secure sign-in…</p>}
         {error&&<p className="form-error" role="alert">{error}</p>}
-        <button className="button button-primary auth-submit" disabled={busy}>{busy?'Please wait…':signup?'Create account':'Sign in'} <span>→</span></button>
+        <button className="button button-primary auth-submit" disabled={busy}>{busy?(apiWarmed?'Signing in…':'Waking secure sign-in…'):signup?'Create account':'Sign in'} <span>→</span></button>
         <div className="auth-switch">{signup?'Already have an account?':'New to Sundu?'} <Link to={signup?'/app/login':'/app/signup'}>{signup?'Sign in':'Create an account'}</Link></div>
         <div className="preview-disclaimer"><ShieldCheck size={14}/> Your password is sent securely and stored as a one-way hash.</div>
       </form></div>
