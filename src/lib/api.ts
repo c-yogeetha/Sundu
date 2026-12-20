@@ -94,6 +94,7 @@ async function uploadLocalVideo(file: File, options: FishUploadOptions, onProgre
 }
 
 let csrfToken: string | null = null;
+let csrfRequest: Promise<string> | null = null;
 
 export class ApiError extends Error {
   status: number;
@@ -102,11 +103,17 @@ export class ApiError extends Error {
 
 async function getCsrf(): Promise<string> {
   if (csrfToken) return csrfToken;
-  const response = await fetch(apiUrl('/api/auth/csrf'), { credentials: 'include' });
-  if (!response.ok) throw new ApiError(response.status, 'Could not initialise a secure session.');
-  const body = await response.json() as { token: string };
-  csrfToken = body.token;
-  return csrfToken;
+  if (!csrfRequest) {
+    csrfRequest = fetch(apiUrl('/api/auth/csrf'), { credentials: 'include', cache: 'no-store' })
+      .then(async response => {
+        if (!response.ok) throw new ApiError(response.status, 'Could not initialise a secure session.');
+        const body = await response.json() as { token: string };
+        csrfToken = body.token;
+        return body.token;
+      })
+      .finally(() => { csrfRequest = null; });
+  }
+  return csrfRequest;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -134,6 +141,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
+  // Warm the free-tier API while the user is entering credentials.
+  async warm() { await getCsrf(); },
   async me() { return request<User>('/api/auth/me'); },
   async login(email: string, password: string) {
     await getCsrf();

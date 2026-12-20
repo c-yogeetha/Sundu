@@ -179,7 +179,7 @@ public class AuthController {
         return ResponseCookie.from("SUNDU_SESSION", value)
                 .httpOnly(true)
                 .secure(secure)
-                .sameSite("Lax")
+                .sameSite(secure ? "None" : "Lax")
                 .path("/")
                 .maxAge(Duration.ofSeconds(maxAgeSeconds))
                 .build();

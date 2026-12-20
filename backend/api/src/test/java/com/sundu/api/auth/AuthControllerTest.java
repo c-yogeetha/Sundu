@@ -42,8 +42,25 @@ class AuthControllerTest {
         assertNotNull(cookie);
         assertTrue(cookie.contains("HttpOnly"));
         assertTrue(cookie.contains("Secure"));
-        assertTrue(cookie.contains("SameSite=Lax"));
+        assertTrue(cookie.contains("SameSite=None"));
         assertTrue(cookie.contains("Max-Age=2592000"));
+    }
+
+    @Test
+    void localDevelopmentUsesLaxSessionCookies() {
+        when(users.findByEmailIgnoreCase("fishkeeper@example.com")).thenReturn(Optional.empty());
+        when(passwords.encode("password123")).thenReturn("bcrypt-hash");
+        when(users.saveAndFlush(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(jwt.issue(any(User.class))).thenReturn("signed-session-token");
+
+        AuthController controller = new AuthController(users, passwords, jwt, false, 30L * 24 * 60 * 60);
+        var response = controller.register(new AuthController.RegisterRequest(
+                "Fishkeeper", "fishkeeper@example.com", "password123"
+        ));
+        String cookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
+        assertNotNull(cookie);
+        assertTrue(cookie.contains("SameSite=Lax"));
+        assertFalse(cookie.contains("Secure"));
     }
 
     @Test
