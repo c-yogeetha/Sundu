@@ -18,7 +18,8 @@ The Kaggle notebook sundu_v4_kaggle.ipynb assembles:
 
 1. Existing Sundu V2 data and the 638-image Aquarium QLNY / Roboflow 100 mirror used for V3. Preserve the V3 split/provenance logic from prepare_v3.py.
 2. moondream/brackish_underwater from Hugging Face: 9,967 train, 1,239 valid and 1,238 test frames. fish and small_fish become class 0. Crab, jellyfish, shrimp and starfish boxes are removed but their images remain as hard negatives. Dataset card specifies CC BY 4.0 and documents normalized XYXY boxes. Cite Pedersen et al., CVPR 2019 Workshop and the dataset card.
-3. Optional Roboflow Universe sources with CC BY 4.0: Goldfish Dataset v1 (goldfish-specific) and 10 Species Fish v2 (includes Goldfish and Betta). Download requires the user's Roboflow API key stored as a Kaggle Secret named ROBOFLOW_API_KEY; the key is never embedded in code or committed.
+3. Optional user-verified fish-free aquarium videos. prepare_video_negatives_v4.py samples these at 1 FPS and splits whole videos (not adjacent frames) across train/validation/test. Only genuinely fish-free clips may be used; one unlabelled fish in a frame becomes a false-negative label.
+4. Optional Roboflow Universe sources with CC BY 4.0: Goldfish Dataset v1 (goldfish-specific) and 10 Species Fish v2 (includes Goldfish and Betta). Download requires the user's Roboflow API key stored as a Kaggle Secret named ROBOFLOW_API_KEY; the key is never embedded in code or committed.
 
 All fish species collapse to one detection class. Non-fish annotations are not positive targets. Images with no fish retain empty label files. Exact image duplicates are removed across splits, but source-level video splits must be preserved and near-duplicate leakage still needs manual review.
 
