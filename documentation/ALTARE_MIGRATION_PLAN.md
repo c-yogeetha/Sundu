@@ -27,6 +27,25 @@ Altare docs currently specify the Always Free team pool as 6 GB memory, 150% CPU
 
 The API Docker image is approximately 1.78 GB in the local Docker cache; the worker image is approximately 785 MB. Altare requires enough app disk for the unpacked image and for a second image during an update. Start with one app and confirm the allocator's actual disk requirement before creating another app.
 
+## Processing-performance changes
+
+The worker now uses FFprobe to read the original video's frame rate before preprocessing. When that rate is available, FFmpeg drops frames to `min(source_fps, SUNDU_DETECTION_SAMPLE_FPS)` **before** scaling and encoding the temporary inference copy. The original upload is never modified. A 30 FPS source therefore produces an 8 FPS detector copy at the current default, instead of encoding all 30 FPS and discarding 22 frames out of every 30 later in OpenCV. Source timestamps, source FPS metadata and original-video frame numbers are preserved in the result contract.
+
+This is a CPU-throughput optimization, not a GPU upgrade. Altare's Always Free pool is shared by the team and tops out at 150% CPU (1.5 cores); allocate the largest permitted CPU share to the first inference app and leave adequate RAM for the worker and JVM. Docker packages the current Spring API and Python worker; Docker alone does not accelerate ONNX inference.
+
+Recommended first deployment:
+- One Altare Docker App using `ghcr.io/c-yogeetha/sundu-api:altare-latest`, port `8080`.
+- Set `WORKER_MODE=embedded`. The existing API supervises the Python queue worker and wakes it immediately after a job is committed. Do not deploy a second worker yet.
+- Start with up to 150% CPU and approximately 4 GB memory for the combined API/worker app, subject to the team-pool allocator. Allocate enough disk for the image plus an update; Altare's Docker App guide asks for at least 5 GB of disk.
+- Keep Neon PostgreSQL and the existing S3-compatible video bucket unchanged in phase 1. Do not copy user uploads to ephemeral container disk.
+- Keep Render running until health, sign-in, upload, queued inference, result retrieval, original video, and byte-range playback pass through Cloudflare Pages.
+
+### V4 model handoff
+
+The image build copies `backend/worker/models/best.onnx` into the runtime image. When the Colab training run completes, replace that file only with the validated V4 ONNX export and verify its SHA-256 against the release artifact. Set `SUNDU_MODEL_VERSION` to the actual released model identifier. If V4 is exported at 896×896, also set `SUNDU_DETECTION_MAX_SIDE=896`; otherwise the current 640-pixel preprocessing cap would discard detail before the model sees the frame. Benchmark 640 vs 896 on the actual Altare CPU allocation before selecting the production size. Keep the current V3 release as rollback until the V4 positive and verified no-fish clips pass.
+
+For a V3 image keep `SUNDU_DETECTION_MAX_SIDE=640` and `SUNDU_MODEL_VERSION=sundu-yolo11n-v3`. Preserve `SUNDU_DETECTION_SAMPLE_FPS=8`, confidence and IoU while benchmarking so the comparison isolates compute changes rather than silently reducing detection coverage.
+
 ## Altare secrets required
 
 Do not put secrets in Git or chat. Enter them in Altare's encrypted app environment settings.
@@ -44,6 +63,8 @@ API:
 - R2_ENDPOINT, R2_REGION, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
 - WORKER_MODE=embedded for the first single-container deployment.
 - SUNDU_ONNX_MODEL_PATH=/app/worker/models/best.onnx
+- SUNDU_MODEL_VERSION=sundu-yolo11n-v3 (change only when a validated V4 model is released)
+- SUNDU_DETECTION_MAX_SIDE=640 (use 896 only for an 896-pixel V4 export after CPU benchmarking)
 - SUNDU_DETECTION_CONFIDENCE=0.50, SUNDU_DETECTION_IOU=0.60, SUNDU_DETECTION_SAMPLE_FPS=8
 
 Keep JWT_SECRET unchanged to preserve existing sessions. If it is rotated, all users must sign in again. No secret values belong in this file.
