@@ -5,9 +5,9 @@ RUN chmod +x ./gradlew \
     && for attempt in 1 2 3 4 5; do \
          echo "Gradle dependency/build attempt ${attempt}/5"; \
          ./gradlew bootJar --no-daemon --max-workers=1 && break; \
-         status=\$?; \
+         status=$?; \
          if [ "${attempt}" -eq 5 ]; then exit "${status}"; fi; \
-         sleep \$((attempt * 10)); \
+         sleep $((attempt * 10)); \
        done
 
 FROM eclipse-temurin:21-jre-noble
