@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 import logging
 import os
-from fractions import Fraction
 import signal
 import subprocess
 import threading
 import time
 import uuid
+from fractions import Fraction
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
@@ -287,6 +287,12 @@ def _probe_video_info(video_path: Path) -> tuple[int, int, float]:
     if not source_fps:
         source_fps = _parse_stream_fps(stream.get("r_frame_rate"))
     return width, height, source_fps
+
+
+def _probe_video_dimensions(video_path: Path) -> tuple[int, int]:
+    """Backward-compatible dimensions-only wrapper around the richer FFprobe probe."""
+    width, height, _source_fps = _probe_video_info(video_path)
+    return width, height
 
 
 def _get_processing_fps(source_fps: float) -> float:
