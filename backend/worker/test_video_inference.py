@@ -76,6 +76,48 @@ def test_video_inference_samples_frames_and_returns_detection_only_result(monkey
 
 
 
+def test_video_inference_keeps_original_fps_and_source_frame_indices(monkeypatch, tmp_path):
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"fake-container")
+    # FFmpeg has already reduced this copy from 30 FPS to the 8 FPS detector rate.
+    capture = FakeCapture(clip, fps=8.0, frame_count=8)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _: capture)
+
+    result = video_inference.analyse_video_detections(
+        clip,
+        view_type="side",
+        duration_hint=1.0,
+        sample_fps=8.0,
+        original_fps=30.0,
+        detector=FakeDetector(),
+    )
+
+    assert result["fps"] == 30.0
+    assert result["detectionSummary"]["sourceFpsAvailable"] is True
+    assert result["detectionSummary"]["sampleFps"] == 8.0
+    assert [frame["frameIndex"] for frame in result["detectionFrames"]] == [0, 8, 15, 23]
+    assert [frame["timeSec"] for frame in result["detectionFrames"]] == [0.0, 0.25, 0.5, 0.75]
+
+
+def test_video_inference_marks_missing_original_fps_as_unavailable(monkeypatch, tmp_path):
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"fake-container")
+    capture = FakeCapture(clip, fps=8.0, frame_count=8)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _: capture)
+
+    result = video_inference.analyse_video_detections(
+        clip,
+        view_type="side",
+        sample_fps=8.0,
+        original_fps=0.0,
+        detector=FakeDetector(),
+    )
+
+    assert result["fps"] is None
+    assert result["detectionSummary"]["sourceFpsAvailable"] is False
+    assert any("FPS metadata was unavailable" in warning for warning in result["warnings"])
+
+
 def test_video_inference_scales_boxes_back_to_original_video_coordinates(monkeypatch, tmp_path):
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"fake-container")
