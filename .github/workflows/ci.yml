@@ -12,7 +12,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: sundu-ci-${{ github.event.pull_request.number || github.ref }}
+  # Keep check results for each PR commit instead of cancelling the previous
+  # commit's run whenever the branch receives another push.
+  group: sundu-ci-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:

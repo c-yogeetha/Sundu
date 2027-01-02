@@ -1,6 +1,8 @@
-import pytest
 import os
+from pathlib import Path
 from uuid import uuid4
+
+import pytest
 
 os.environ.setdefault("DATABASE_URL", "postgresql://sundu:sundu@localhost:5432/sundu")
 os.environ.setdefault("R2_ENDPOINT", "https://example.r2.cloudflarestorage.com")
@@ -68,6 +70,48 @@ class FakeS3:
         self.deleted.append((Bucket, Key))
         if Key in self.fail_keys:
             raise RuntimeError("simulated R2 delete failure")
+
+
+def test_processing_fps_caps_high_frame_rate_without_upsampling():
+    assert worker_daemon._get_processing_fps(30.0) == 8.0
+    assert worker_daemon._get_processing_fps(29.97) == 8.0
+    assert worker_daemon._get_processing_fps(5.0) == 5.0
+    assert worker_daemon._get_processing_fps(0.0) == worker_daemon.DETECTION_SAMPLE_FPS
+
+
+def test_prepare_video_decimates_before_scaling_and_returns_source_fps(monkeypatch, tmp_path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"source-video")
+    probes = iter([(1920, 1080, 30.0), (512, 288, 8.0)])
+    monkeypatch.setattr(worker_daemon, "_probe_video_info", lambda _path: next(probes))
+    monkeypatch.setattr(worker_daemon, "release_cached_detector", lambda: None)
+    commands = []
+
+    def fake_run(command, **_kwargs):
+        commands.append(command)
+        Path(command[-1]).write_bytes(b"prepared-video")
+
+    monkeypatch.setattr(worker_daemon.subprocess, "run", fake_run)
+
+    prepared, scale_x, scale_y, source_fps = worker_daemon.prepare_video_for_detection(
+        source, tmp_path
+    )
+
+    ffmpeg = commands[0]
+    filter_arg = ffmpeg[ffmpeg.index("-vf") + 1]
+    assert filter_arg.startswith("fps=8,scale=")
+    assert filter_arg.index("fps=") < filter_arg.index("scale=")
+    assert prepared.read_bytes() == b"prepared-video"
+    assert scale_x == pytest.approx(1920 / 512)
+    assert scale_y == pytest.approx(1080 / 288)
+    assert source_fps == 30.0
+
+
+def test_parse_stream_fps_handles_rational_and_missing_values():
+    assert worker_daemon._parse_stream_fps("30000/1001") == pytest.approx(29.97002997)
+    assert worker_daemon._parse_stream_fps("25/1") == 25.0
+    assert worker_daemon._parse_stream_fps("0/0") == 0.0
+    assert worker_daemon._parse_stream_fps(None) == 0.0
 
 
 def test_expired_upload_cleanup_releases_bytes_only_after_successful_delete(monkeypatch):
@@ -270,7 +314,7 @@ def test_local_worker_processes_video_from_shared_volume_without_r2(monkeypatch,
     monkeypatch.setattr(worker_daemon, "LOCAL_STORAGE_ROOT", str(tmp_path))
     monkeypatch.setattr(worker_daemon, "mark_progress", lambda job_id, value: captured.update(progress=value))
     monkeypatch.setattr(worker_daemon, "persist_result", lambda job, result: captured.update(result=result))
-    monkeypatch.setattr(worker_daemon, "prepare_video_for_detection", lambda path, _temp: (path, 1.0, 1.0))
+    monkeypatch.setattr(worker_daemon, "prepare_video_for_detection", lambda path, _temp: (path, 1.0, 1.0, 30.0))
     monkeypatch.setattr(worker_daemon, "analyse_video_detections", lambda *args, **kwargs: {
         "mode": "DETECTOR_ONLY",
         "durationSec": 8.5,
@@ -434,7 +478,6 @@ def test_r2_worker_downloads_video_and_runs_detector_only(monkeypatch, tmp_path)
             Path(target).write_bytes(b"video")
             downloaded["target"] = Path(target)
 
-    from pathlib import Path
     monkeypatch.setattr(worker_daemon, "s3", FakeR2())
     monkeypatch.setattr(worker_daemon, "R2_BUCKET", "sundu-test")
     monkeypatch.setattr(worker_daemon, "ONNX_MODEL_PATH", tmp_path / "best.onnx")
@@ -445,6 +488,7 @@ def test_r2_worker_downloads_video_and_runs_detector_only(monkeypatch, tmp_path)
     def fake_analyse(path, **kwargs):
         assert Path(path).is_file()
         captured["model_path"] = kwargs["model_path"]
+        captured["original_fps"] = kwargs["original_fps"]
         captured["coordinate_scale"] = (kwargs["coordinate_scale_x"], kwargs["coordinate_scale_y"])
         return {
             "mode": "DETECTOR_ONLY",
@@ -457,7 +501,7 @@ def test_r2_worker_downloads_video_and_runs_detector_only(monkeypatch, tmp_path)
             "warnings": ["No tracks or behaviour metrics are generated."],
         }
     monkeypatch.setattr(worker_daemon, "analyse_video_detections", fake_analyse)
-    monkeypatch.setattr(worker_daemon, "prepare_video_for_detection", lambda path, _temp: (path, 6.0, 6.0))
+    monkeypatch.setattr(worker_daemon, "prepare_video_for_detection", lambda path, _temp: (path, 6.0, 6.0, 30.0))
     monkeypatch.setattr(worker_daemon, "persist_result", lambda job, result: captured.update(result=result))
 
     job = {
@@ -472,6 +516,7 @@ def test_r2_worker_downloads_video_and_runs_detector_only(monkeypatch, tmp_path)
     assert downloaded["download"] == ("sundu-test", job["stored_filename"])
     assert captured["model_path"] == tmp_path / "best.onnx"
     assert captured["coordinate_scale"] == (6.0, 6.0)
+    assert captured["original_fps"] == 30.0
     assert captured["result"]["mode"] == "DETECTOR_ONLY"
     assert captured["result"]["detectionSummary"]["totalBoxes"] == 3
     assert captured["progress"][0] == 40 and captured["progress"][-1] == 95

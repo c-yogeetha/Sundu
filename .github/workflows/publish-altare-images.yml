@@ -3,7 +3,9 @@ name: Build and publish Altare Docker images
 on:
   push:
     branches:
+      - main
       - ml/sundu-v4-altare
+      - deploy/altare-inference-performance
     paths:
       - "backend/api/**"
       - "backend/worker/**"

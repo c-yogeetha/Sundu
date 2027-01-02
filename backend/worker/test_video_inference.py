@@ -45,6 +45,31 @@ class FakeDetector:
         return np.zeros((0, 5), dtype=np.float32)
 
 
+def test_detector_uses_configured_onnx_thread_count(monkeypatch, tmp_path):
+    import sys
+    from types import ModuleType
+
+    captured = {}
+
+    class FakeOnnxFishDetector:
+        def __init__(self, model_path, **kwargs):
+            captured["model_path"] = model_path
+            captured.update(kwargs)
+
+    fake_module = ModuleType("onnx_detector")
+    fake_module.OnnxFishDetector = FakeOnnxFishDetector
+    monkeypatch.setitem(sys.modules, "onnx_detector", fake_module)
+    monkeypatch.setattr(video_inference, "ONNX_THREADS", 2)
+    monkeypatch.setattr(video_inference, "_CACHED_DETECTOR", None)
+    monkeypatch.setattr(video_inference, "_CACHED_DETECTOR_KEY", None)
+
+    detector = video_inference._get_detector(tmp_path / "best.onnx", 0.5, 0.6)
+
+    assert isinstance(detector, FakeOnnxFishDetector)
+    assert captured["threads"] == 2
+    assert captured["max_det"] == video_inference.DEFAULT_MAX_DETECTIONS_PER_FRAME
+
+
 def test_video_inference_samples_frames_and_returns_detection_only_result(monkeypatch, tmp_path):
     clip = tmp_path / "clip.mp4"
     clip.write_bytes(b"fake-container")
@@ -74,6 +99,48 @@ def test_video_inference_samples_frames_and_returns_detection_only_result(monkey
     assert any("not linked to stable fish identities" in warning for warning in result["warnings"])
     assert capture.released
 
+
+
+def test_video_inference_keeps_original_fps_and_source_frame_indices(monkeypatch, tmp_path):
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"fake-container")
+    # FFmpeg has already reduced this copy from 30 FPS to the 8 FPS detector rate.
+    capture = FakeCapture(clip, fps=8.0, frame_count=8)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _: capture)
+
+    result = video_inference.analyse_video_detections(
+        clip,
+        view_type="side",
+        duration_hint=1.0,
+        sample_fps=8.0,
+        original_fps=30.0,
+        detector=FakeDetector(),
+    )
+
+    assert result["fps"] == 30.0
+    assert result["detectionSummary"]["sourceFpsAvailable"] is True
+    assert result["detectionSummary"]["sampleFps"] == 8.0
+    assert [frame["frameIndex"] for frame in result["detectionFrames"]] == [0, 8, 15, 23]
+    assert [frame["timeSec"] for frame in result["detectionFrames"]] == [0.0, 0.25, 0.5, 0.75]
+
+
+def test_video_inference_marks_missing_original_fps_as_unavailable(monkeypatch, tmp_path):
+    clip = tmp_path / "clip.mp4"
+    clip.write_bytes(b"fake-container")
+    capture = FakeCapture(clip, fps=8.0, frame_count=8)
+    monkeypatch.setattr(cv2, "VideoCapture", lambda _: capture)
+
+    result = video_inference.analyse_video_detections(
+        clip,
+        view_type="side",
+        sample_fps=8.0,
+        original_fps=0.0,
+        detector=FakeDetector(),
+    )
+
+    assert result["fps"] is None
+    assert result["detectionSummary"]["sourceFpsAvailable"] is False
+    assert any("FPS metadata was unavailable" in warning for warning in result["warnings"])
 
 
 def test_video_inference_scales_boxes_back_to_original_video_coordinates(monkeypatch, tmp_path):

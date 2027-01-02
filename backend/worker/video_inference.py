@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import ctypes
 import gc
+import math
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
@@ -22,7 +24,11 @@ def _get_cv2():
         _CV2 = cv2
     return _CV2
 
-MODEL_VERSION = "sundu-yolo11n-v3"
+MODEL_VERSION = os.getenv("SUNDU_MODEL_VERSION", "sundu-yolo11n-v3")
+try:
+    ONNX_THREADS = max(1, min(4, int(os.getenv("SUNDU_ONNX_THREADS", "1"))))
+except ValueError:
+    ONNX_THREADS = 1
 DEFAULT_SAMPLE_FPS = 8.0
 DEFAULT_CONFIDENCE = 0.50
 DEFAULT_IOU = 0.60
@@ -38,7 +44,7 @@ def _get_detector(model_path: str | Path, confidence: float, iou: float) -> Onnx
         # ONNX Runtime, NumPy and OpenCV are loaded only after the FFmpeg
         # downscale subprocess has exited, reducing the transcode memory peak.
         from onnx_detector import OnnxFishDetector
-        _CACHED_DETECTOR = OnnxFishDetector(key[0], conf=confidence, iou=iou, max_det=DEFAULT_MAX_DETECTIONS_PER_FRAME, threads=1)
+        _CACHED_DETECTOR = OnnxFishDetector(key[0], conf=confidence, iou=iou, max_det=DEFAULT_MAX_DETECTIONS_PER_FRAME, threads=ONNX_THREADS)
         _CACHED_DETECTOR_KEY = key
     return _CACHED_DETECTOR
 
@@ -85,6 +91,7 @@ def analyse_video_detections(
     *,
     view_type: str,
     duration_hint: float | None = None,
+    original_fps: float | None = None,
     model_path: str | Path | None = None,
     confidence: float = DEFAULT_CONFIDENCE,
     iou: float = DEFAULT_IOU,
@@ -94,7 +101,7 @@ def analyse_video_detections(
     coordinate_scale_y: float = 1.0,
     on_progress: Callable[[int], None] | None = None,
 ) -> dict[str, Any]:
-    """Run the V3 ONNX detector on sampled video frames without inventing tracks.
+    """Run the Sundu ONNX detector on sampled video frames without inventing tracks.
 
     The result intentionally contains fish=[] and frame-scoped detections. A
     stable fish identity only becomes available after ByteTrack is integrated.
@@ -125,16 +132,23 @@ def analyse_video_detections(
         cap.release()
         raise ValueError("Uploaded video could not be decoded by OpenCV")
 
-    source_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
+    prepared_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
     frame_count_hint = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-    if source_fps <= 0 or source_fps > 240:
-        source_fps = 0.0
-    effective_fps = source_fps
+    if prepared_fps <= 0 or prepared_fps > 240:
+        prepared_fps = 0.0
+
+    # Frame decoding and timestamp calculations use the prepared clip's actual FPS.
+    effective_fps = prepared_fps
     if effective_fps == 0 and frame_count_hint > 0 and duration_hint and duration_hint > 0:
         estimated_fps = frame_count_hint / float(duration_hint)
         effective_fps = estimated_fps if 0.5 <= estimated_fps <= 240 else 30.0
     if effective_fps == 0:
         effective_fps = 30.0
+
+    # Report original media metadata, not the downsampled FFmpeg copy's FPS.
+    reported_source_fps = prepared_fps if original_fps is None else float(original_fps)
+    if reported_source_fps < 0.5 or reported_source_fps > 240:
+        reported_source_fps = 0.0
 
     stride = max(1, round(effective_fps / sample_fps))
     actual_sample_fps = effective_fps / stride
@@ -146,8 +160,8 @@ def analyse_video_detections(
     detection_frames: list[dict[str, Any]] = []
     frame_index = 0
     duration = (
-        frame_count_hint / source_fps
-        if frame_count_hint > 0 and source_fps > 0
+        frame_count_hint / prepared_fps
+        if frame_count_hint > 0 and prepared_fps > 0
         else float(duration_hint or 0.0)
     )
 
@@ -171,9 +185,15 @@ def analyse_video_detections(
                     total_detections += count
                     peak_boxes_per_frame = max(peak_boxes_per_frame, count)
                     confidence_sum += float(boxes[:, 4].sum())
+                    time_sec = frame_index / effective_fps
+                    source_frame_index = (
+                        int(math.floor(time_sec * reported_source_fps + 0.5))
+                        if reported_source_fps > 0
+                        else frame_index
+                    )
                     detection_frames.append({
-                        "frameIndex": frame_index,
-                        "timeSec": round(frame_index / effective_fps, 3),
+                        "frameIndex": source_frame_index,
+                        "timeSec": round(time_sec, 3),
                         "detectionCount": count,
                         "boxes": [
                             {
@@ -208,7 +228,7 @@ def analyse_video_detections(
         "ByteTrack, behaviour metrics and care suggestions are not enabled in this result.",
         "Detection confidence is not a stress score or a veterinary assessment.",
     ]
-    if not source_fps:
+    if not reported_source_fps:
         warnings.append("Source FPS metadata was unavailable; reported frame timestamps use an estimated sampling rate.")
     if not total_detections:
         warnings.append("No target-fish detections were produced at the configured confidence threshold.")
@@ -217,7 +237,7 @@ def analyse_video_detections(
         "mode": "DETECTOR_ONLY",
         "modelVersion": MODEL_VERSION,
         "durationSec": round(float(duration), 3) if duration > 0 else None,
-        "fps": round(source_fps, 3) if source_fps > 0 else None,
+        "fps": round(reported_source_fps, 3) if reported_source_fps > 0 else None,
         "viewType": str(view_type),
         "fish": [],
         "generatedAt": datetime.now(timezone.utc).isoformat(),
@@ -229,7 +249,7 @@ def analyse_video_detections(
             "meanBoxesPerSampledFrame": round(mean_boxes_per_frame, 4),
             "meanDetectionConfidence": round(average_confidence, 4) if average_confidence is not None else None,
             "sampleFps": round(actual_sample_fps, 3) if actual_sample_fps else None,
-            "sourceFpsAvailable": bool(source_fps > 0),
+            "sourceFpsAvailable": bool(reported_source_fps > 0),
             "confidenceThreshold": confidence,
             "iouThreshold": iou,
             "maxDetectionsPerFrame": DEFAULT_MAX_DETECTIONS_PER_FRAME,

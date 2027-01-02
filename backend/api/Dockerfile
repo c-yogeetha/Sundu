@@ -1,7 +1,14 @@
 FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY backend/api/ ./
-RUN chmod +x ./gradlew && ./gradlew bootJar --no-daemon
+RUN chmod +x ./gradlew \
+    && for attempt in 1 2 3 4 5; do \
+         echo "Gradle dependency/build attempt ${attempt}/5"; \
+         ./gradlew bootJar --no-daemon --max-workers=1 && break; \
+         status=$?; \
+         if [ "${attempt}" -eq 5 ]; then exit "${status}"; fi; \
+         sleep $((attempt * 10)); \
+       done
 
 FROM eclipse-temurin:21-jre-noble
 RUN apt-get update \
@@ -36,7 +43,7 @@ ENV OMP_NUM_THREADS=1
 ENV OPENBLAS_NUM_THREADS=1
 ENV PATH="/opt/worker-venv/bin:${PATH}"
 ENV SUNDU_ONNX_MODEL_PATH="/app/worker/models/best.onnx"
-ENV JAVA_TOOL_OPTIONS="-Xms24m -Xmx80m -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=32m -Xss256k -XX:ActiveProcessorCount=1 -XX:+UseSerialGC -XX:MaxDirectMemorySize=16m"
+ENV JAVA_TOOL_OPTIONS="-Xms128m -Xmx512m -XX:MaxMetaspaceSize=192m -XX:ReservedCodeCacheSize=64m -Xss256k -XX:ActiveProcessorCount=1 -XX:+UseSerialGC -XX:MaxDirectMemorySize=64m"
 EXPOSE 8080
 USER 10001:10001
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
