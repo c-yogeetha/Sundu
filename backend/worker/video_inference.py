@@ -25,6 +25,10 @@ def _get_cv2():
     return _CV2
 
 MODEL_VERSION = os.getenv("SUNDU_MODEL_VERSION", "sundu-yolo11n-v3")
+try:
+    ONNX_THREADS = max(1, min(4, int(os.getenv("SUNDU_ONNX_THREADS", "1"))))
+except ValueError:
+    ONNX_THREADS = 1
 DEFAULT_SAMPLE_FPS = 8.0
 DEFAULT_CONFIDENCE = 0.50
 DEFAULT_IOU = 0.60
@@ -40,7 +44,7 @@ def _get_detector(model_path: str | Path, confidence: float, iou: float) -> Onnx
         # ONNX Runtime, NumPy and OpenCV are loaded only after the FFmpeg
         # downscale subprocess has exited, reducing the transcode memory peak.
         from onnx_detector import OnnxFishDetector
-        _CACHED_DETECTOR = OnnxFishDetector(key[0], conf=confidence, iou=iou, max_det=DEFAULT_MAX_DETECTIONS_PER_FRAME, threads=1)
+        _CACHED_DETECTOR = OnnxFishDetector(key[0], conf=confidence, iou=iou, max_det=DEFAULT_MAX_DETECTIONS_PER_FRAME, threads=ONNX_THREADS)
         _CACHED_DETECTOR_KEY = key
     return _CACHED_DETECTOR
 
