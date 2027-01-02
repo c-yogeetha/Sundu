@@ -360,7 +360,8 @@ def prepare_video_for_detection(video_path: Path, temp_dir: Path) -> tuple[Path,
 
 
 def process_r2_detector(job: dict[str, Any]) -> None:
-    """Download the immutable R2 upload to temporary storage and run ONNX detection."""
+    """Download the immutable object-store upload and run ONNX detection."""
+    total_started = time.perf_counter()
     job_id = str(job["id"])
     object_key = str(job["stored_filename"])
     head = s3.head_object(Bucket=R2_BUCKET, Key=object_key)
@@ -372,10 +373,17 @@ def process_r2_detector(job: dict[str, Any]) -> None:
     suffix = Path(object_key).suffix or ".video"
     with TemporaryDirectory(prefix="sundu-analysis-") as temp_dir:
         video_path = Path(temp_dir) / ("original" + suffix)
+        download_started = time.perf_counter()
         s3.download_file(R2_BUCKET, object_key, str(video_path))
+        download_seconds = time.perf_counter() - download_started
         if not video_path.is_file() or video_path.stat().st_size <= 0:
-            raise ValueError("R2 video download was empty")
+            raise ValueError("Uploaded video object download was empty")
+
+        preprocess_started = time.perf_counter()
         detector_path, scale_x, scale_y, original_fps = prepare_video_for_detection(video_path, Path(temp_dir))
+        preprocess_seconds = time.perf_counter() - preprocess_started
+
+        inference_started = time.perf_counter()
         result = analyse_video_detections(
             detector_path,
             view_type=str(job["view_type"]),
@@ -389,9 +397,19 @@ def process_r2_detector(job: dict[str, Any]) -> None:
             coordinate_scale_y=scale_y,
             on_progress=lambda value: mark_progress(job_id, value),
         )
+        inference_seconds = time.perf_counter() - inference_started
         mark_progress(job_id, 95)
+
+        persist_started = time.perf_counter()
         persist_result(job, result)
-    log.info("Analysis %s completed in DETECTOR_ONLY mode (%s bytes)", job_id, actual_size)
+        persist_seconds = time.perf_counter() - persist_started
+
+    log.info(
+        "Analysis %s completed: bytes=%s download=%.2fs preprocess=%.2fs "
+        "inference=%.2fs persist=%.2fs total=%.2fs",
+        job_id, actual_size, download_seconds, preprocess_seconds, inference_seconds,
+        persist_seconds, time.perf_counter() - total_started,
+    )
 
 
 def local_object_path(object_key: str) -> Any:
@@ -406,7 +424,8 @@ def local_object_path(object_key: str) -> Any:
 
 
 def process_local_detector(job: dict[str, Any]) -> None:
-    """Run the V3 ONNX detector against an uploaded clip in the shared volume."""
+    """Run the ONNX detector against an uploaded clip in the shared volume."""
+    total_started = time.perf_counter()
     job_id = str(job["id"])
     path = local_object_path(str(job["stored_filename"]))
     if not path.is_file():
@@ -417,7 +436,11 @@ def process_local_detector(job: dict[str, Any]) -> None:
     mark_progress(job_id, 40)
 
     with TemporaryDirectory(prefix="sundu-analysis-") as temp_dir:
+        preprocess_started = time.perf_counter()
         detector_path, scale_x, scale_y, original_fps = prepare_video_for_detection(path, Path(temp_dir))
+        preprocess_seconds = time.perf_counter() - preprocess_started
+
+        inference_started = time.perf_counter()
         result = analyse_video_detections(
             detector_path,
             view_type=str(job["view_type"]),
@@ -431,9 +454,18 @@ def process_local_detector(job: dict[str, Any]) -> None:
             coordinate_scale_y=scale_y,
             on_progress=lambda value: mark_progress(job_id, value),
         )
+        inference_seconds = time.perf_counter() - inference_started
     mark_progress(job_id, 95)
+
+    persist_started = time.perf_counter()
     persist_result(job, result)
-    log.info("Analysis %s completed in DETECTOR_ONLY mode (%s bytes)", job_id, actual_size)
+    persist_seconds = time.perf_counter() - persist_started
+    log.info(
+        "Analysis %s completed: bytes=%s preprocess=%.2fs inference=%.2fs "
+        "persist=%.2fs total=%.2fs",
+        job_id, actual_size, preprocess_seconds, inference_seconds, persist_seconds,
+        time.perf_counter() - total_started,
+    )
 
 
 def mark_failed(job_id: str, message: str) -> None:
