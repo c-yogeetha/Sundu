@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from fractions import Fraction
 import signal
 import subprocess
 import threading
@@ -249,12 +250,22 @@ def persist_result(job: dict[str, Any], result: dict[str, Any]) -> None:
         """, (json.dumps(result), annotated_key, job_id))
 
 
-def _probe_video_dimensions(video_path: Path) -> tuple[int, int]:
-    """Read source dimensions without decoding full-resolution frames into OpenCV."""
+def _parse_stream_fps(value: Any) -> float:
+    """Parse FFprobe's rational frame-rate strings, returning zero when unavailable."""
+    try:
+        fps = float(Fraction(str(value)))
+    except (ValueError, ZeroDivisionError, TypeError):
+        return 0.0
+    return fps if 0.5 <= fps <= 240.0 else 0.0
+
+
+def _probe_video_info(video_path: Path) -> tuple[int, int, float]:
+    """Read source dimensions and frame rate without decoding video frames."""
     completed = subprocess.run(
         [
             "ffprobe", "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=width,height", "-of", "json", str(video_path),
+            "-show_entries", "stream=width,height,avg_frame_rate,r_frame_rate",
+            "-of", "json", str(video_path),
         ],
         check=True,
         capture_output=True,
@@ -264,28 +275,47 @@ def _probe_video_dimensions(video_path: Path) -> tuple[int, int]:
     streams = json.loads(completed.stdout).get("streams") or []
     if not streams:
         raise ValueError("Uploaded video has no readable video stream")
-    width = int(streams[0].get("width") or 0)
-    height = int(streams[0].get("height") or 0)
+    stream = streams[0]
+    width = int(stream.get("width") or 0)
+    height = int(stream.get("height") or 0)
     if width <= 0 or height <= 0:
         raise ValueError("Uploaded video has invalid frame dimensions")
     if width > MAX_VIDEO_DIMENSION or height > MAX_VIDEO_DIMENSION or width * height > MAX_VIDEO_PIXELS:
         raise ValueError("Uploaded video exceeds the supported 4K resolution limit")
-    return width, height
+
+    source_fps = _parse_stream_fps(stream.get("avg_frame_rate"))
+    if not source_fps:
+        source_fps = _parse_stream_fps(stream.get("r_frame_rate"))
+    return width, height, source_fps
 
 
-def prepare_video_for_detection(video_path: Path, temp_dir: Path) -> tuple[Path, float, float]:
-    """Create a bounded-memory detector copy and scales back to source pixels.
+def _get_processing_fps(source_fps: float) -> float:
+    """Never create frames faster than the source; cap high-FPS clips at detector FPS."""
+    if not 0.5 <= source_fps <= 240.0:
+        return DETECTION_SAMPLE_FPS
+    return min(source_fps, DETECTION_SAMPLE_FPS)
 
-    The original upload remains untouched in object storage. FFmpeg decodes with one
-    thread and resizes only the temporary analysis copy, preserving frame rate.
+
+def prepare_video_for_detection(video_path: Path, temp_dir: Path) -> tuple[Path, float, float, float]:
+    """Prepare only the frames the detector will inspect, retaining source-time mapping.
+
+    The original upload remains untouched in object storage. FFmpeg uses one thread,
+    drops excess frames before scaling, and creates a compact temporary inference copy.
+    This avoids resizing and encoding every source frame when YOLO only samples 8 FPS.
     """
     # Do not hold ONNX Runtime's session while FFmpeg allocates decoder buffers.
     release_cached_detector()
-    original_width, original_height = _probe_video_dimensions(video_path)
+    original_width, original_height, original_fps = _probe_video_info(video_path)
     prepared_path = temp_dir / "inference.mp4"
-    filter_arg = (
+    scale_filter = (
         f"scale={DETECTION_MAX_SIDE}:{DETECTION_MAX_SIDE}:"
         "force_original_aspect_ratio=decrease:flags=bilinear"
+    )
+    # If source FPS is unknown, do not risk synthesizing duplicate frames.
+    filter_arg = (
+        f"fps={_get_processing_fps(original_fps):g},{scale_filter}"
+        if original_fps > 0
+        else scale_filter
     )
     try:
         subprocess.run(
@@ -311,15 +341,16 @@ def prepare_video_for_detection(video_path: Path, temp_dir: Path) -> tuple[Path,
 
     if not prepared_path.is_file() or prepared_path.stat().st_size <= 0:
         raise ValueError("FFmpeg produced an empty detector input")
-    prepared_width, prepared_height = _probe_video_dimensions(prepared_path)
+    prepared_width, prepared_height, prepared_fps = _probe_video_info(prepared_path)
     scale_x = original_width / prepared_width
     scale_y = original_height / prepared_height
     log.info(
-        "Prepared detector input for %s: %sx%s -> %sx%s (coordinate scales %.4f x %.4f)",
-        video_path.name, original_width, original_height, prepared_width, prepared_height,
-        scale_x, scale_y,
+        "Prepared detector input for %s: %sx%s @ %.3f FPS -> %sx%s @ %.3f FPS "
+        "(coordinate scales %.4f x %.4f)",
+        video_path.name, original_width, original_height, original_fps,
+        prepared_width, prepared_height, prepared_fps, scale_x, scale_y,
     )
-    return prepared_path, scale_x, scale_y
+    return prepared_path, scale_x, scale_y, original_fps
 
 
 def process_r2_detector(job: dict[str, Any]) -> None:
@@ -338,7 +369,7 @@ def process_r2_detector(job: dict[str, Any]) -> None:
         s3.download_file(R2_BUCKET, object_key, str(video_path))
         if not video_path.is_file() or video_path.stat().st_size <= 0:
             raise ValueError("R2 video download was empty")
-        detector_path, scale_x, scale_y = prepare_video_for_detection(video_path, Path(temp_dir))
+        detector_path, scale_x, scale_y, original_fps = prepare_video_for_detection(video_path, Path(temp_dir))
         result = analyse_video_detections(
             detector_path,
             view_type=str(job["view_type"]),
@@ -347,6 +378,7 @@ def process_r2_detector(job: dict[str, Any]) -> None:
             confidence=DETECTION_CONFIDENCE,
             iou=DETECTION_IOU,
             sample_fps=DETECTION_SAMPLE_FPS,
+            original_fps=original_fps,
             coordinate_scale_x=scale_x,
             coordinate_scale_y=scale_y,
             on_progress=lambda value: mark_progress(job_id, value),
@@ -379,7 +411,7 @@ def process_local_detector(job: dict[str, Any]) -> None:
     mark_progress(job_id, 40)
 
     with TemporaryDirectory(prefix="sundu-analysis-") as temp_dir:
-        detector_path, scale_x, scale_y = prepare_video_for_detection(path, Path(temp_dir))
+        detector_path, scale_x, scale_y, original_fps = prepare_video_for_detection(path, Path(temp_dir))
         result = analyse_video_detections(
             detector_path,
             view_type=str(job["view_type"]),
@@ -388,6 +420,7 @@ def process_local_detector(job: dict[str, Any]) -> None:
             confidence=DETECTION_CONFIDENCE,
             iou=DETECTION_IOU,
             sample_fps=DETECTION_SAMPLE_FPS,
+            original_fps=original_fps,
             coordinate_scale_x=scale_x,
             coordinate_scale_y=scale_y,
             on_progress=lambda value: mark_progress(job_id, value),
