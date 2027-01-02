@@ -97,7 +97,7 @@ def analyse_video_detections(
     coordinate_scale_y: float = 1.0,
     on_progress: Callable[[int], None] | None = None,
 ) -> dict[str, Any]:
-    """Run the V3 ONNX detector on sampled video frames without inventing tracks.
+    """Run the Sundu ONNX detector on sampled video frames without inventing tracks.
 
     The result intentionally contains fish=[] and frame-scoped detections. A
     stable fish identity only becomes available after ByteTrack is integrated.
