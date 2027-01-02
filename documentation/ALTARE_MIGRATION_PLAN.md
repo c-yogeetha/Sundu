@@ -46,6 +46,8 @@ The image build copies `backend/worker/models/best.onnx` into the runtime image.
 
 For a V3 image keep `SUNDU_DETECTION_MAX_SIDE=640` and `SUNDU_MODEL_VERSION=sundu-yolo11n-v3`. Preserve `SUNDU_DETECTION_SAMPLE_FPS=8`, confidence and IoU while benchmarking so the comparison isolates compute changes rather than silently reducing detection coverage.
 
+The worker supports `SUNDU_ONNX_THREADS` (default 1, capped at 4). Start the Altare CPU benchmark at 2 threads against 1 thread, compare the worker's logged `inference=` duration on the same video, and retain whichever is faster without causing memory pressure. The worker now logs download, preprocessing, inference, persistence and total elapsed time per analysis.
+
 ## Altare secrets required
 
 Do not put secrets in Git or chat. Enter them in Altare's encrypted app environment settings.
@@ -65,6 +67,7 @@ API:
 - SUNDU_ONNX_MODEL_PATH=/app/worker/models/best.onnx
 - SUNDU_MODEL_VERSION=sundu-yolo11n-v3 (change only when a validated V4 model is released)
 - SUNDU_DETECTION_MAX_SIDE=640 (use 896 only for an 896-pixel V4 export after CPU benchmarking)
+- SUNDU_ONNX_THREADS=2 for the initial Altare benchmark; compare with 1 thread
 - SUNDU_DETECTION_CONFIDENCE=0.50, SUNDU_DETECTION_IOU=0.60, SUNDU_DETECTION_SAMPLE_FPS=8
 
 Keep JWT_SECRET unchanged to preserve existing sessions. If it is rotated, all users must sign in again. No secret values belong in this file.
