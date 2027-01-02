@@ -70,6 +70,48 @@ class FakeS3:
             raise RuntimeError("simulated R2 delete failure")
 
 
+def test_processing_fps_caps_high_frame_rate_without_upsampling():
+    assert worker_daemon._get_processing_fps(30.0) == 8.0
+    assert worker_daemon._get_processing_fps(29.97) == 8.0
+    assert worker_daemon._get_processing_fps(5.0) == 5.0
+    assert worker_daemon._get_processing_fps(0.0) == worker_daemon.DETECTION_SAMPLE_FPS
+
+
+def test_prepare_video_decimates_before_scaling_and_returns_source_fps(monkeypatch, tmp_path):
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"source-video")
+    probes = iter([(1920, 1080, 30.0), (512, 288, 8.0)])
+    monkeypatch.setattr(worker_daemon, "_probe_video_info", lambda _path: next(probes))
+    monkeypatch.setattr(worker_daemon, "release_cached_detector", lambda: None)
+    commands = []
+
+    def fake_run(command, **_kwargs):
+        commands.append(command)
+        Path(command[-1]).write_bytes(b"prepared-video")
+
+    monkeypatch.setattr(worker_daemon.subprocess, "run", fake_run)
+
+    prepared, scale_x, scale_y, source_fps = worker_daemon.prepare_video_for_detection(
+        source, tmp_path
+    )
+
+    ffmpeg = commands[0]
+    filter_arg = ffmpeg[ffmpeg.index("-vf") + 1]
+    assert filter_arg.startswith("fps=8,scale=")
+    assert filter_arg.index("fps=") < filter_arg.index("scale=")
+    assert prepared.read_bytes() == b"prepared-video"
+    assert scale_x == pytest.approx(1920 / 512)
+    assert scale_y == pytest.approx(1080 / 288)
+    assert source_fps == 30.0
+
+
+def test_parse_stream_fps_handles_rational_and_missing_values():
+    assert worker_daemon._parse_stream_fps("30000/1001") == pytest.approx(29.97002997)
+    assert worker_daemon._parse_stream_fps("25/1") == 25.0
+    assert worker_daemon._parse_stream_fps("0/0") == 0.0
+    assert worker_daemon._parse_stream_fps(None) == 0.0
+
+
 def test_expired_upload_cleanup_releases_bytes_only_after_successful_delete(monkeypatch):
     first_id = uuid4()
     second_id = uuid4()
